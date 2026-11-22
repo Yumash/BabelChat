@@ -110,3 +110,18 @@ babelchat_scanner_*/target/
 # extracted from CHANGELOG.md for the version being published.
 /.release
 /RELEASE_NOTES.md
+
+# TAUSIK — generated / runtime (do not commit)
+.codex/
+.cursor/
+.kilo/
+.opencode/
+.qwen/
+.windsurf/
+.agents/
+.kilocode/
+opencode.json
+.cursorrules
+bootstrap/
+harness/
+scripts/hooks/
