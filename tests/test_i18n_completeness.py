@@ -126,6 +126,7 @@ _NOT_LANGUAGE = re.compile(
     r"(?:Ctrl|Alt|Shift|Win)[+]\S+|"  # hotkey combinations
     r"[#][0-9a-fA-F]{3,8}|"  # colour codes
     r"WoW:.*|"  # the connection badge: a brand name and a symbol
+    r"BabelChat\s+\d[\w.\-]*|"  # the name and the version, suffix included: not copy
     r"(?:Enter|Esc|Tab|Space)|"  # key names, which WoW does not translate
     r"(?:xx?-)?(?:small|medium|large)|"  # Pango size keywords
     r"\S*[/]World of Warcraft\S*|"  # the path shown as an example
@@ -357,9 +358,7 @@ def test_every_entry_point_applies_the_configured_ui_language(entry_point):
     calls = [
         ast.get_source_segment(text, node)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "set_language"
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "set_language"
     ]
 
     assert calls, f"{entry_point} never applies the configured language"

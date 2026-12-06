@@ -141,8 +141,16 @@ def test_the_current_version_is_the_newest_entry():
     """A release that ships without its own changelog entry is the ordinary
     way these files fall out of date."""
     toc = (ROOT / "addon" / "BabelChat" / "BabelChat.toc").read_text(encoding="utf-8", errors="replace")
-    match = re.search(r"^## Version:\s*([0-9]+\.[0-9]+\.[0-9]+)", toc, re.MULTILINE)
+    match = re.search(r"^## Version:\s*([0-9]+\.[0-9]+\.[0-9]+)(\S*)", toc, re.MULTILINE)
     assert match, "the addon TOC does not declare a version"
 
     newest = releases(ENGLISH)[0][0]
+    if match.group(2):
+        # A beta is built from work whose notes are still being written, so its
+        # base version is not an entry yet. What must not happen is the
+        # changelog running ahead of what the addon declares.
+        assert match.group(1) >= newest, (
+            f"the addon is a {match.group(1)} beta and the changelog is already at {newest}"
+        )
+        return
     assert match.group(1) == newest, f"the addon is {match.group(1)} and the changelog stops at {newest}"

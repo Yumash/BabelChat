@@ -386,7 +386,19 @@ def test_every_file_that_states_the_version_states_the_same_one():
 
     assert re.search(rf"^## Version: {re.escape(VERSION)}$", toc, re.M), "the TOC disagrees"
     assert f'version = "{VERSION}"' in pyproject, "pyproject disagrees"
-    assert f"## [{VERSION}]" in changelog, "the changelog has no entry for this version"
 
-    fallbacks = re.findall(r'"(\d+\.\d+\.\d+)"', config_lua)
+    base, hyphen, _pre = VERSION.partition("-")
+    if hyphen:
+        # A beta is tagged before the changelog section for its release is
+        # written, so there is no entry to agree with yet. What must hold is
+        # that the changelog has not already shipped the base number as a
+        # final release while the app still calls itself a beta.
+        assert f"## [{base}]" not in changelog, f"the changelog released {base} but the app is {VERSION}"
+    else:
+        assert f"## [{VERSION}]" in changelog, "the changelog has no entry for this version"
+
+    # The suffix is part of the pattern: without it a beta matches nothing and
+    # `all([])` passes on a fallback that still names the previous release.
+    fallbacks = re.findall(r'"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"', config_lua)
+    assert fallbacks, "Config.lua states no fallback version"
     assert all(v == VERSION for v in fallbacks), f"Config.lua falls back to {fallbacks}"

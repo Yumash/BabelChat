@@ -1,11 +1,11 @@
-## Interface: 120100, 120007, 120005, 120001
+## Interface: 120107, 120100, 120007, 120005, 120001
 ## Title: |cffd597ffBabelChat|r
 ## Notes: |cFF33CCFFReal-time chat translation — built-in dictionary + companion app overlay.|r
 ## Notes-ruRU: |cFF33CCFFПеревод чата в реальном времени — встроенный словарь + оверлей через приложение-компаньон.|r
 ## Notes-esES: |cFF33CCFFTraducción de chat en tiempo real — diccionario integrado + overlay con app acompañante.|r
 ## Notes-esMX: |cFF33CCFFTraducción de chat en tiempo real — diccionario integrado + overlay con app acompañante.|r
 ## Author: Andrey Yumashev, Pirson
-## Version: 3.4.1
+## Version: 3.5.0-beta.1
 ## X-License: MIT
 ## X-Website: https://github.com/Yumash/BabelChat
 
