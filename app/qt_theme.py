@@ -67,7 +67,10 @@ QGroupBox::title {
     color: #FFD200;
 }
 
-QLineEdit, QSpinBox {
+/* Every spin box class: an integer one and a fractional one (the screen
+   source's read interval) must both take the theme, or the one left out paints
+   from the system palette — a light block in a dark window. */
+QLineEdit, QSpinBox, QDoubleSpinBox {
     background: #111;
     color: #e0e0e0;
     border: 1px solid #555;
@@ -76,7 +79,7 @@ QLineEdit, QSpinBox {
     selection-background-color: #FFD200;
     selection-color: #000;
 }
-QLineEdit:focus, QSpinBox:focus {
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
     border-color: #FFD200;
 }
 
