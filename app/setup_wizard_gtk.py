@@ -28,6 +28,7 @@ from app.ocr_capture import OcrRegion  # noqa: E402
 from app.ocr_engine import script_for_language  # noqa: E402
 from app.translators import all_providers  # noqa: E402
 from app.translators import get as provider_get  # noqa: E402
+from app.wizard_widgets_gtk import body_label, dropdown, dropdown_code, title_label  # noqa: E402
 
 #: Position of the WoW-path page. It exists to find the game's folder for the
 #: addon and the chat log, neither of which the screen source uses, so the
@@ -125,11 +126,11 @@ class _WizardWindow(Gtk.ApplicationWindow):
         """Capture whatever the user has already entered, so switching the
         interface language mid-wizard (a rebuild) doesn't lose it."""
         snap: dict = {
-            "ui_lang": self._dd_code(self._ui_lang),
-            "priority": self._dd_code(self._priority),
+            "ui_lang": dropdown_code(self._ui_lang),
+            "priority": dropdown_code(self._priority),
             "wow_path": self._wow_entry.get_text(),
-            "own_lang": self._dd_code(self._own_lang),
-            "target_lang": self._dd_code(self._target_lang),
+            "own_lang": dropdown_code(self._own_lang),
+            "target_lang": dropdown_code(self._target_lang),
             "providers": {
                 pid: {key: entry.get_text() for key, entry in fields.items()}
                 for pid, fields in self._provider_entries.items()
@@ -157,7 +158,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
             dd.set_selected(codes.index(code))
 
     def _on_ui_lang_changed(self, dd: Gtk.DropDown, _param: object) -> None:
-        code = self._dd_code(dd)
+        code = dropdown_code(dd)
         if code == tr.get_language():
             return
         tr.set_language(code)
@@ -207,49 +208,19 @@ class _WizardWindow(Gtk.ApplicationWindow):
         self._go(+1)
 
     # ── pages ─────────────────────────────────────────────────────────────
-    @staticmethod
-    def _title(text: str) -> Gtk.Label:
-        lbl = Gtk.Label()
-        lbl.set_markup(f'<span size="x-large" weight="bold">{text}</span>')
-        lbl.set_xalign(0.0)
-        return lbl
-
-    @staticmethod
-    def _body(text: str) -> Gtk.Label:
-        lbl = Gtk.Label(label=text)
-        lbl.set_wrap(True)
-        lbl.set_xalign(0.0)
-        return lbl
-
-    def _dropdown(self, pairs: list[tuple[str, str]], selected_code: str) -> Gtk.DropDown:
-        model = Gtk.StringList()
-        for code, name in pairs:
-            model.append(f"{name} ({code})")
-        dd = Gtk.DropDown(model=model)
-        dd._codes = [c for c, _ in pairs]
-        try:
-            dd.set_selected(dd._codes.index(selected_code))
-        except ValueError:
-            dd.set_selected(0)
-        return dd
-
-    @staticmethod
-    def _dd_code(dd: Gtk.DropDown) -> str:
-        return dd._codes[dd.get_selected()]
-
     def _page_welcome(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        box.append(self._title(tr("wizard.welcome.title")))
-        box.append(self._body(tr("wizard.welcome.desc")))
+        box.append(title_label(tr("wizard.welcome.title")))
+        box.append(body_label(tr("wizard.welcome.desc")))
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        row.append(self._body(tr("wizard.welcome.ui_lang")))
+        row.append(body_label(tr("wizard.welcome.ui_lang")))
         # Source the selection from tr (what's actually on screen right now),
         # not self._config.ui_language directly — before anything is saved,
         # config.ui_language is just its raw default and can disagree with
         # the language the page text is actually rendered in (e.g. the
         # locale-guessed language on first open), showing a dropdown value
         # that doesn't match what the user is looking at.
-        self._ui_lang = self._dropdown(_UI_LANGS, tr.get_language())
+        self._ui_lang = dropdown(_UI_LANGS, tr.get_language())
         self._ui_lang.connect("notify::selected", self._on_ui_lang_changed)
         row.append(self._ui_lang)
         box.append(row)
@@ -257,8 +228,8 @@ class _WizardWindow(Gtk.ApplicationWindow):
 
     def _page_source(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box.append(self._title(GLib.markup_escape_text(tr("wizard.source.title"))))
-        box.append(self._body(tr("wizard.source.intro")))
+        box.append(title_label(GLib.markup_escape_text(tr("wizard.source.title"))))
+        box.append(body_label(tr("wizard.source.intro")))
 
         def source_changed(source: str) -> None:
             self._source = source
@@ -277,7 +248,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
                 self._region,
                 self._portal_token,
                 # The language page comes later but is already built.
-                script_for_test=lambda: script_for_language(self._dd_code(self._own_lang)),
+                script_for_test=lambda: script_for_language(dropdown_code(self._own_lang)),
                 on_source=source_changed,
                 on_region=region_changed,
                 on_token=token_changed,
@@ -287,8 +258,8 @@ class _WizardWindow(Gtk.ApplicationWindow):
 
     def _page_api(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box.append(self._title(tr("wizard.api.title")))
-        box.append(self._body(tr("wizard.api.explain")))
+        box.append(title_label(tr("wizard.api.title")))
+        box.append(body_label(tr("wizard.api.explain")))
 
         def key_row(label: str, value: str, validate_cb, secret: bool = True) -> tuple[Gtk.Entry, Gtk.Button]:
             r = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -331,7 +302,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
         prio_lbl = Gtk.Label(label=tr("settings.api.preferred"))
         prio_lbl.set_width_chars(14)
         prio_lbl.set_xalign(0.0)
-        self._priority = self._dropdown(
+        self._priority = dropdown(
             [(spec.id, spec.display_name) for spec in all_providers()], self._config.translator_priority or ""
         )
         prio_row.append(prio_lbl)
@@ -346,8 +317,8 @@ class _WizardWindow(Gtk.ApplicationWindow):
 
     def _page_wow(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box.append(self._title(tr("wizard.wow.title")))
-        box.append(self._body(tr("wizard.wow.explain")))
+        box.append(title_label(tr("wizard.wow.title")))
+        box.append(body_label(tr("wizard.wow.explain")))
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._wow_entry = Gtk.Entry()
         self._wow_entry.set_text(self._config.wow_path or "")
@@ -368,21 +339,21 @@ class _WizardWindow(Gtk.ApplicationWindow):
 
     def _page_langs(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box.append(self._title(tr("wizard.lang.title")))
-        box.append(self._body(tr("wizard.lang.own")))
-        self._own_lang = self._dropdown(_LANGS, self._config.own_language or "EN")
+        box.append(title_label(tr("wizard.lang.title")))
+        box.append(body_label(tr("wizard.lang.own")))
+        self._own_lang = dropdown(_LANGS, self._config.own_language or "EN")
         box.append(self._own_lang)
-        box.append(self._body(tr("wizard.lang.target")))
-        self._target_lang = self._dropdown(_LANGS, self._config.target_language or "EN")
+        box.append(body_label(tr("wizard.lang.target")))
+        self._target_lang = dropdown(_LANGS, self._config.target_language or "EN")
         box.append(self._target_lang)
         return box
 
     def _page_ready(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        box.append(self._title(tr("wizard.ready.title")))
-        self._summary = self._body("")
+        box.append(title_label(tr("wizard.ready.title")))
+        self._summary = body_label("")
         box.append(self._summary)
-        box.append(self._body(tr("wizard.ready.closing")))
+        box.append(body_label(tr("wizard.ready.closing")))
         return box
 
     def _entered(self, provider_id: str) -> dict[str, str]:
@@ -401,7 +372,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
             path = self._wow_entry.get_text().strip() or tr("wizard.ready.not_configured")
             rows.append(f"<b>{tr('wizard.ready.wow_path')}</b> {GLib.markup_escape_text(path)}")
         for label, code in (("wizard.ready.own_lang", self._own_lang), ("wizard.ready.target_lang", self._target_lang)):
-            rows.append(f"<b>{tr(label)}</b> {self._dd_code(code)}")
+            rows.append(f"<b>{tr(label)}</b> {dropdown_code(code)}")
         self._summary.set_markup("\n".join(rows))
 
     # ── API validation (off-thread) ───────────────────────────────────────
@@ -483,14 +454,14 @@ class _WizardWindow(Gtk.ApplicationWindow):
             if values or spec.keyless:
                 providers[spec.id] = values
         c.providers = providers
-        c.translator_priority = self._dd_code(self._priority)
+        c.translator_priority = dropdown_code(self._priority)
         c.capture_source = self._source
         c.ocr_region = self._region.to_dict() if self._region else {}
         c.ocr_portal_token = self._portal_token
         c.wow_path = self._wow_entry.get_text().strip()
-        c.own_language = self._dd_code(self._own_lang)
-        c.target_language = self._dd_code(self._target_lang)
-        c.ui_language = self._dd_code(self._ui_lang)
+        c.own_language = dropdown_code(self._own_lang)
+        c.target_language = dropdown_code(self._target_lang)
+        c.ui_language = dropdown_code(self._ui_lang)
         c.save()
         self._result["config"] = c
         self.close()

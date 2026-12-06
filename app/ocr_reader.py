@@ -29,7 +29,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from app.ocr_capture import Capture, CaptureUnavailable, OcrRegion, create_capture
-from app.ocr_engine import OcrEngine, OcrUnavailable, create_engine, prepare
+from app.ocr_engine import OcrEngine, create_engine, prepare
 from app.ocr_parse import ChatDiffer, Entry, boxes_to_lines, frame_from_lines
 
 logger = logging.getLogger(__name__)
