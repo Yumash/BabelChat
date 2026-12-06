@@ -73,9 +73,10 @@ call. When a provider mistranslates gaming jargon, it is because the model has
 no WoW context; BabelChat sends a context hint with each request, but complex
 jargon may still come back imperfect.
 
-The addon also glosses terms directly in the chat frame — `wts bis ring 500k`
-gets `wts = продаю · bis = лучшее в слоте` appended in grey on the same line.
-That works with no companion app and no key at all. It stays quiet while the
+The addon also marks terms directly in the chat frame — in `wts bis ring 500k`
+the words `wts` and `bis` are tinted, and pointing at one (or clicking it) shows
+what it means. The line itself is not changed. That works with no companion app
+and no key at all. It stays quiet while the
 companion is running, so the same message isn't answered twice in different
 words — tick "always show the gloss" in `/babel config` if you want both.
 

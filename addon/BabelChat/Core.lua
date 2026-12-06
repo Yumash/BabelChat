@@ -322,6 +322,9 @@ initFrame:SetScript("OnEvent", function(self, event)
         ChatFrame_AddMessageEventFilter(e, ChatFilter)
     end
 
+    -- The filter marks known terms with a link of ours; this answers the link
+    addonTable.InstallGlossTooltip()
+
     -- Start companion buffer flush
     if db.companion.enabled then
         addonTable.StartBufferFlush()

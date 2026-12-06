@@ -323,16 +323,25 @@ def test_no_document_states_a_category_count_that_is_not_the_category_count(name
 
 @pytest.mark.parametrize("name", DOCS)
 def test_no_document_still_sells_the_gloss_format_that_was_removed(name):
-    """The gloss used to be a second line beginning with an arrow. That format
-    was the project owner's headline complaint and the reason the engine was
-    rewritten; a store page still advertising it sells the version people
-    complained about."""
+    """The gloss used to be a second line beginning with an arrow, and then a
+    list of `term = meaning` pairs appended to the message. Both formats were
+    the project owner's headline complaint; a store page still advertising one
+    sells the version people complained about.
+
+    The arrow format is looked for everywhere, the changelog included: that one
+    is gone for good. The appended list is looked for everywhere except the
+    changelog, where the entry for the release that introduced it is history
+    and stays as written."""
     text = (ROOT / name).read_text(encoding="utf-8")
-    removed = [
-        line.strip()
-        for line in text.splitlines()
-        if re.search(r"annotation (?:below|under)|аннотаци[а-я]+ под|подсказк[а-я]+ под сообщением", line)
-    ]
+    arrow = r"annotation (?:below|under)|аннотаци[а-я]+ под|подсказк[а-я]+ под сообщением"
+    # The appended list, in the three languages the documents are written in.
+    appended = (
+        r"|term = meaning|термин = значение|t[eé]rmino = significado"
+        r"|appends the meaning|appended (?:in grey|to the message)|дописывает серым"
+        r"|подписываются серым|дописывает.*приписк|se anotan en gris"
+    )
+    pattern = arrow if name == "CHANGELOG.md" else arrow + appended
+    removed = [line.strip() for line in text.splitlines() if re.search(pattern, line)]
 
     assert removed == [], f"{name} still describes the removed gloss format: {removed}"
 

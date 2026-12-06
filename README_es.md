@@ -205,12 +205,13 @@ Otras dos categorías no tienen archivo de datos propio: los nombres de zonas y
 los de conjuntos de objetos vienen de LibBabble, y cada una tiene su casilla en
 las opciones del addon.
 
-Los términos se anotan en gris en la misma línea del mensaje, como pares
-`término = significado` separados por un punto medio — tres como máximo, y luego
-un contador. Mantenerlo en una línea es lo que hace legible un canal de Comercio
-concurrido, y deja funcionando la copia del chat. Mientras la app acompañante
-está en marcha el addon se calla y deja hablar al overlay, para que un mismo
-mensaje no se traduzca dos veces con palabras distintas.
+Los términos que el diccionario conoce se resaltan en la línea del chat — tres
+como máximo por línea, los tres primeros del mensaje. La línea conserva sus
+palabras: el significado aparece en la sugerencia al pasar el cursor sobre un
+término (o al hacer clic), así que no se añade nada después de lo escrito y
+copiar el chat da exactamente eso. Mientras la app acompañante está en marcha
+el addon se calla y deja hablar al overlay, para que un mismo mensaje no se
+traduzca dos veces con palabras distintas.
 
 ### Contribuir términos
 

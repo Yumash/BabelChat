@@ -108,7 +108,7 @@ addonTable.SlangDict = {
     ["lust"] = {
         esES = "Lujuria de sangre", esMX = "Lujuria de sangre", enUS = "Bloodlust/Heroism", deDE = "Kampfrausch",
         frFR = "Furie sanguinaire", itIT = "Sete di sangue", koKR = "블러드러스트", ptBR = "Sede de Sangue",
-        ruRU = "Героизм/лаcт", zhCN = "嗜血", zhTW = "乾渴怒血",
+        ruRU = "Героизм/ласт", zhCN = "嗜血", zhTW = "乾渴怒血",
         plPL = "Żądza krwi", svSE = "Blodtörst", noNO = "Blodtørst"
     },
     ["bl"] = {

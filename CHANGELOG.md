@@ -49,6 +49,10 @@ ship under the same number.
 
 ### Changed
 
+- **The addon's gloss no longer writes into the chat line.** A term the dictionary
+  knows is tinted, and its meaning is on the tooltip when you point at it (or click
+  it); up to three terms per line. The message stays exactly as typed, so nothing
+  is appended for a screen-reading companion to recognise and translate again.
 - An existing config keeps reading game memory (`capture_source` is written as
   `memory` on upgrade); only new installs default to the screen source.
 - The overlay's connection indicator now comes from the live source, so it can name

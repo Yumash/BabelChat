@@ -12,6 +12,7 @@ diff. Calling the entry points can.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,9 @@ pytest.importorskip("lupa", reason="lupa provides the Lua 5.1 runtime the addon 
 from tests.lua_harness import AddonHarness  # noqa: E402
 
 ADDON_DIR = Path(__file__).resolve().parent.parent / "addon" / "BabelChat"
+
+# The message /babel test runs, as Commands.lua writes it.
+_SAMPLE = "LFM ICC HC 25m Need Tank and Healer"
 
 
 def toc_lua_files() -> list[str]:
@@ -179,7 +183,9 @@ def test_the_self_test_says_why_the_gloss_will_not_appear_in_chat(addon):
 
     explained = addon.lua.globals().BabelChatDB and addon.addon_table.ShouldSuppressGloss()
     assert explained, "the fixture no longer suppresses, so this test proves nothing"
-    assert len(printed(addon)) == 3, "expected the original, the result and the reason"
+    lines = printed(addon)
+    assert len(lines) == 3 + len(list(addon.addon_table.GlossEntries(_SAMPLE, True).values()))
+    assert "/babel config" in lines[-1], "the reason comes last, under the list"
 
 
 def test_the_self_test_stays_quiet_about_suppression_when_there_is_none(addon):
@@ -187,7 +193,9 @@ def test_the_self_test_stays_quiet_about_suppression_when_there_is_none(addon):
 
     addon.addon_table.RunTest()
 
-    assert len(printed(addon)) == 2, "nothing to explain when the companion is off"
+    lines = printed(addon)
+    assert len(lines) == 2 + 3, "the original, the result and one line per marked term"
+    assert not any("/babel config" in line for line in lines), "nothing to explain when the companion is off"
 
 
 def test_a_disabled_glossary_is_reported_as_disabled_not_as_no_match(addon):
@@ -209,43 +217,54 @@ def test_ordinary_chat_still_stays_quiet_while_the_companion_runs(addon):
     assert bool(changed) is False
 
 
-# ── the "and N more" counter ─────────────────────────────────────────────────
+# ── what the self test lists under the line ─────────────────────────────────
+
+_MARK = re.compile(r"\|Hbabel:([^|]*)\|h([^|]*)\|h")
 
 
-def test_the_overflow_counter_is_separated_and_reads_as_words(addon):
-    """Written as " +4" it ran onto the end of the last translation and read as
-    part of it: "HC = Хероик +4" looks like a term, not like a count of what did
-    not fit. The first person to see it asked what the +4 was."""
+def test_the_self_test_lists_each_marked_term_with_its_meaning(addon):
+    """The meaning is no longer in the chat line, so a test command that printed
+    only the line would show three tinted words and say nothing. One line per
+    marked term spares the player the mouse."""
     addon.lua.execute("_printed = {}")
 
-    text, changed = addon.addon_table.TranslateChat("LFM ICC HC 25m Need Tank and Healer", True)
+    addon.addon_table.RunTest()
 
-    assert bool(changed) is True
-    assert " · и ещё 4" in text, text
-    assert "Хероик +4" not in text
-    assert "+4" not in text
-
-
-def test_the_counter_is_absent_when_everything_fitted(addon):
-    text, changed = addon.addon_table.TranslateChat("ty", True)
-
-    assert bool(changed) is True
-    assert "ещё" not in text.split("ty  ")[-1] or "=" in text
-    assert " · и ещё" not in text
+    lines = printed(addon)
+    assert "LFM = " in lines[2], lines
+    assert "ICC = " in lines[3], lines
+    assert "HC = " in lines[4], lines
+    assert "|Hbabel:lfm|hLFM|h" in lines[1], "the printed line carries the marks"
 
 
-def test_the_gloss_survives_a_missing_locale_table(addon):
+def test_the_list_names_exactly_what_the_line_marks(addon):
+    """The sample knows seven terms and the line marks three. A list of seven
+    under a line that marks three would describe a different line — and it used
+    to end in "· and 4 more", a count of what did not fit."""
+    addon.lua.execute("_printed = {}")
+
+    addon.addon_table.RunTest()
+
+    lines = printed(addon)
+    marked = [term for _key, term in _MARK.findall(lines[1])]
+    # Each listed line is indented and carries the printer's name and colour.
+    listed = [re.search(r"\s{4}(\S+) = ", line).group(1) for line in lines[2:]]
+    assert marked == listed == ["LFM", "ICC", "HC"]
+
+
+def test_the_marks_survive_a_missing_locale_table(addon):
     """DictEngine is loaded on its own in other tests, and reading the locale
     table at load time would take the whole gloss down for a word."""
     saved = addon.addon_table.L
     addon.addon_table.L = None
     try:
-        text, changed = addon.addon_table.TranslateChat("LFM ICC HC 25m Need Tank and Healer", True)
-        assert bool(changed) is True
-        assert "LFM = " in text
-        assert "+4" in text, "the fallback counter should still appear"
+        text, changed = addon.addon_table.TranslateChat(_SAMPLE, True)
     finally:
         addon.addon_table.L = saved
+
+    assert bool(changed) is True
+    assert "|Hbabel:lfm|hLFM|h" in text
+    assert text.endswith("25m Need Tank and Healer")
 
 
 # ── the first thing a new player reads ───────────────────────────────────────

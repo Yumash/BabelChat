@@ -10,12 +10,16 @@ Someone types this in Trade:
 
 > `wtb gilded crest, cod`
 
-BabelChat appends the meaning, in grey, on the same line:
+BabelChat highlights the terms it knows, and shows what each one means when you
+point at it (or click it):
 
-> `wtb gilded crest, cod`&nbsp;&nbsp;`wtb = Куплю · gilded = Золочёная эмблема · crest = Эмблема +1`
+> `wtb gilded crest, cod`
+>
+> `wtb`, `gilded` and `crest` are tinted. Point at `wtb` and the tooltip reads **wtb = Куплю**.
 
-No second line, no colour spam, no arrows. The original stays readable, copy-chat
-still works, and a busy Trade channel stays a Trade channel.
+The line keeps its own words — nothing is appended, no second line, no arrows.
+The message reads as typed, copy-chat still works, and a busy Trade channel
+stays a Trade channel.
 
 That is the **addon on its own** — 436 gaming terms in 14 languages. No account,
 no key, no companion app, nothing to configure.
@@ -110,13 +114,14 @@ know.
   can read it, this one included. The overlay tells you instead of looking
   broken, and translation returns when the key ends.
 - **Item links survive.** Nothing inside a hyperlink or a colour block is ever
-  touched, so a linked item name is never half-glossed.
+  touched, so a linked item name is never half-marked.
 - **Punctuation doesn't hide terms.** `dps/heal`, `gg,wp` and `brb/afk` all
   match — that's how people actually type.
 - **Capital letters work.** A sentence starting with `Спс` finds the term `спс`.
-- **One entry per term.** `ty ty ty` says `ty = спасибо` once, not three times.
-- **In message order**, capped at three terms plus a count, so one chat line
-  stays one chat line.
+- **The line says what was typed.** `ty ty ty` stays `ty ty ty`; the meaning is
+  on the tooltip, and nothing is written after the message.
+- **At most three terms per line**, the first three in the message, so a line of
+  chat does not turn into a wall of highlights.
 - **The addon goes quiet when the app is running**, so the same message isn't
   answered twice in different words. Override it in `/babel config` if you want
   both.
@@ -173,12 +178,16 @@ MIT License.
 
 > `wtb gilded crest, cod`
 
-BabelChat дописывает серым в той же строке:
+BabelChat подсвечивает термины, которые знает, а значение показывает, когда
+наводишь на термин курсор (или кликаешь):
 
-> `wtb gilded crest, cod`&nbsp;&nbsp;`wtb = Куплю · gilded = Золочёная эмблема · crest = Эмблема +1`
+> `wtb gilded crest, cod`
+>
+> `wtb`, `gilded` и `crest` подсвечены. Наведи на `wtb` — в подсказке **wtb = Куплю**.
 
-Ни второй строки, ни радуги, ни стрелок. Сообщение читается по-прежнему, чат
-копируется, Торговля остаётся Торговлей.
+Строка остаётся такой, как написали: ничего не дописывается, ни второй строки,
+ни стрелок. Сообщение читается по-прежнему, чат копируется, Торговля остаётся
+Торговлей.
 
 Так работает сам аддон: 436 игровых сокращений на 14 языках. Ему не нужны ни
 аккаунт, ни ключи, ни настройка.
@@ -253,14 +262,15 @@ LibBabble. Любую категорию можно выключить отде�
   игра отдаёт аддонам текст чата секретным значением, пока идёт забег. Прочитать
   его не может ни один аддон, этот тоже. Оверлей честно пишет, что чат закрыт, и
   возвращается к переводу, как только ключ закончился.
-- **Ссылки на предметы целы.** Внутрь гиперссылок и цветовых блоков подсказка не
+- **Ссылки на предметы целы.** Внутрь гиперссылок и цветовых блоков подсветка не
   лезет.
 - **Пунктуация не прячет термины.** `dps/heal`, `gg,wp`, `brb/afk` находятся
   все, потому что так и пишут.
 - **Заглавные не мешают.** Фраза, начатая со `Спс`, найдёт термин `спс`.
-- **Один термин — одна подсказка.** На `ty ty ty` будет одно `ty = спасибо`.
-- **Порядок как в сообщении.** Не больше трёх терминов плюс счётчик остальных,
-  чтобы строка чата осталась строкой.
+- **Строка остаётся такой, как написали.** `ty ty ty` так и остаётся `ty ty ty`:
+  значение — в подсказке, после сообщения ничего не дописывается.
+- **Не больше трёх терминов в строке**, первых по тексту, чтобы строка чата не
+  превращалась в сплошную подсветку.
 - **Пока работает компаньон, аддон молчит.** Иначе одну фразу переведут дважды
   и разными словами. Нужны оба сразу, включи в `/babel config`.
 

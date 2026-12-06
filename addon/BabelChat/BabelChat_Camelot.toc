@@ -62,6 +62,7 @@ Data\Endgame.lua
 
 # Engine
 DictEngine.lua
+GlossTooltip.lua
 CompanionBuffer.lua
 Config.lua
 Core.lua

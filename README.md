@@ -204,11 +204,12 @@ BabelChat includes a dictionary of **436 gaming terms** in **14 languages**, org
 Two more categories have no data file of their own: zone names and item-set
 names come from LibBabble, and each has its own toggle in the addon's options.
 
-Glossed terms are appended to the message itself, in grey, as `term = meaning`
-pairs separated by a middle dot — at most three, then a count. Keeping it on
-one line is what makes a busy Trade channel readable, and it leaves copy-chat
-working. When the companion app is running, the addon stays quiet and lets the
-overlay do the talking instead of both answering the same message.
+Terms the dictionary knows are highlighted in the chat line — at most three per
+line, the first three in the message. The line keeps its own words: the meaning
+is on the tooltip when you point at a term (or click it), so nothing is written
+after what the player typed, and copy-chat gives exactly that. When the
+companion app is running, the addon stays quiet and lets the overlay do the
+talking instead of both answering the same message.
 
 ### Contributing terms
 

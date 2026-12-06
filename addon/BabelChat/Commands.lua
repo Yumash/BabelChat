@@ -101,7 +101,12 @@ function addonTable.RunTest()
         return
     end
 
+    -- Pointing at the line below shows the same tooltips it does in a real
+    -- chat window; the list spares the player the mouse.
     Print("|cffffff00" .. L["SLASH_TEST_RESULT"] .. "|cffffffff" .. translated .. "|r")
+    for _, entry in ipairs(addonTable.GlossEntries(testMsg, true) or {}) do
+        Print("|cffaaaaaa    " .. entry.term .. " = " .. entry.cell .. "|r")
+    end
     if addonTable.ShouldSuppressGloss() then
         Print("|cffaaaaaa" .. L["TEST_SUPPRESSED"] .. "|r")
     end

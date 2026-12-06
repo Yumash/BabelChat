@@ -6,11 +6,15 @@ Chat in a language you don't read, translated where you're already looking.
 
 Install it and play. Nothing to configure, no account, no key.
 
-Gaming terms get their meaning appended in grey on the same line:
+Known gaming terms are highlighted in the line, and the meaning is on the
+tooltip when you point at one (or click it):
 
 ```
-wtb gilded crest, cod    wtb = Куплю · gilded = Золочёная эмблема · crest = Эмблема +1
+wtb gilded crest, cod
 ```
+
+`wtb`, `gilded` and `crest` are tinted; the tooltip over `wtb` reads "wtb = Buy".
+The line keeps its own words — nothing is written after it.
 
 **436 terms in 14 languages**, plus every zone and item-set name from LibBabble.
 The language comes from your WoW client, so a Russian client glosses in Russian.

@@ -41,35 +41,154 @@ _KEY_RE = re.compile(r'^\s*\["([^"]+)"\]\s*=\s*\{', re.M)
 # number go up.
 COMMON_ABBREVIATIONS = [
     # chat courtesies
-    "inv", "plz", "pls", "ty", "thx", "np", "yw", "gl", "hf", "glhf", "brb", "bio", "afk", "omw", "wb", "ttyl", "cya",
+    "inv",
+    "plz",
+    "pls",
+    "ty",
+    "thx",
+    "np",
+    "yw",
+    "gl",
+    "hf",
+    "glhf",
+    "brb",
+    "bio",
+    "afk",
+    "omw",
+    "wb",
+    "ttyl",
+    "cya",
     # looking for group / trade
-    "lfg", "lfm", "lf1m", "lf2m", "wts", "wtb", "wtt", "sold", "cod", "mats", "bis", "lf",
+    "lfg",
+    "lfm",
+    "lf1m",
+    "lf2m",
+    "wts",
+    "wtb",
+    "wtt",
+    "sold",
+    "cod",
+    "mats",
+    "bis",
+    "lf",
     # roles and combat calls
-    "tank", "heal", "dps", "rdps", "mdps", "ranged", "melee", "cc", "kick", "int", "purge", "dispel", "bl", "hero",
+    "tank",
+    "heal",
+    "dps",
+    "rdps",
+    "mdps",
+    "ranged",
+    "melee",
+    "cc",
+    "kick",
+    "int",
+    "purge",
+    "dispel",
+    "bl",
+    "hero",
     "lust",
     # state during a fight
-    "res", "rez", "brez", "combat", "ooc", "oom", "mana", "rage", "energy", "focus",
+    "res",
+    "rez",
+    "brez",
+    "combat",
+    "ooc",
+    "oom",
+    "mana",
+    "rage",
+    "energy",
+    "focus",
     # getting there and getting up
-    "port", "summ", "portal", "meeting", "stone", "ss", "soulstone",
+    "port",
+    "summ",
+    "portal",
+    "meeting",
+    "stone",
+    "ss",
+    "soulstone",
     # a pull, and how it went
-    "gogo", "pull", "wipe", "wiped", "trash", "boss", "adds", "phase", "enrage", "soft", "hard", "heroic", "mythic",
-    "normal", "lfr",
+    "gogo",
+    "pull",
+    "wipe",
+    "wiped",
+    "trash",
+    "boss",
+    "adds",
+    "phase",
+    "enrage",
+    "soft",
+    "hard",
+    "heroic",
+    "mythic",
+    "normal",
+    "lfr",
     # keystones
-    "key", "keystone", "depleted", "timed", "chest", "vault", "great",
+    "key",
+    "keystone",
+    "depleted",
+    "timed",
+    "chest",
+    "vault",
+    "great",
     # gear and performance
-    "gear", "ilvl", "upgrade", "sim", "simc", "parse", "log", "logs",
+    "gear",
+    "ilvl",
+    "upgrade",
+    "sim",
+    "simc",
+    "parse",
+    "log",
+    "logs",
     # who you run with
-    "pug", "guild", "ginv", "gbank", "raid", "group", "party",
+    "pug",
+    "guild",
+    "ginv",
+    "gbank",
+    "raid",
+    "group",
+    "party",
     # specs
-    "disc", "holy", "prot", "fury", "arms", "frost", "fire", "arcane",
+    "disc",
+    "holy",
+    "prot",
+    "fury",
+    "arms",
+    "frost",
+    "fire",
+    "arcane",
     # pvp
-    "bg", "arena", "rated", "rbg", "conquest", "honor",
+    "bg",
+    "arena",
+    "rated",
+    "rbg",
+    "conquest",
+    "honor",
     # collections
-    "mount", "transmog", "xmog", "toy", "pet", "achiev",
+    "mount",
+    "transmog",
+    "xmog",
+    "toy",
+    "pet",
+    "achiev",
     # time
-    "one", "sec", "moment", "min", "mins", "hour",
+    "one",
+    "sec",
+    "moment",
+    "min",
+    "mins",
+    "hour",
     # reactions
-    "sorry", "sry", "my", "bad", "nvm", "nm", "ez", "gg", "wp", "noob", "newbie",
+    "sorry",
+    "sry",
+    "my",
+    "bad",
+    "nvm",
+    "nm",
+    "ez",
+    "gg",
+    "wp",
+    "noob",
+    "newbie",
 ]
 
 # At least this many of the corpus must be in the shipped data. Not all of it:
@@ -148,13 +267,13 @@ def shipped():
 
 
 def glosses(harness, line: str) -> dict[str, str]:
-    """The engine's gloss for a line, as {source term: translation}."""
-    text, changed = harness.addon_table.TranslateChat(line)
-    if not changed:
+    """The terms the engine marks in a line, as {source term: what its tooltip
+    says}. The translation is no longer in the line itself, so it is read from
+    the entries the mark carries."""
+    entries = harness.addon_table.GlossEntries(line)
+    if entries is None:
         return {}
-    tail = text[len(line) :].replace("|cff808080", "").replace("|r", "").strip()
-    pairs = [part.split(" = ", 1) for part in tail.split(" · ") if " = " in part]
-    return {term.strip(): translation.strip() for term, translation in pairs}
+    return {row.term: row.cell for row in entries.values()}
 
 
 # ── the floor ────────────────────────────────────────────────────────────────
@@ -184,6 +303,28 @@ def test_ordinary_english_words_stay_out_of_the_dictionary():
     assert not intruders, f"ordinary words added as dictionary keys: {intruders}"
 
 
+_CELL_RE = re.compile(r'ruRU = "([^"]*)"')
+
+
+def test_no_russian_cell_slips_a_latin_letter_into_a_word():
+    """A tooltip shows the whole cell, so a look-alike key hit on the wrong
+    keyboard layout is now on screen: "Uклонение" with a Latin U, "лаcт" with a
+    Latin c. Both letters exist in both scripts, which is why nothing looked
+    wrong while the first word before a "/" was all that was printed."""
+    cells = [
+        (path.name, number, match.group(1))
+        for path in sorted(DATA_DIR.glob("*.lua"))
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        for match in [_CELL_RE.search(line)]
+        if match
+    ]
+    # A Latin letter and a Cyrillic one touching: two alphabets inside one word.
+    mixed = re.compile(r"[A-Za-z](?=[Ѐ-ӿ])|[Ѐ-ӿ](?=[A-Za-z])")
+    offenders = [f"{name}:{number} {cell!r}" for name, number, cell in cells if mixed.search(cell)]
+
+    assert offenders == [], f"Russian cells mixing two alphabets in one word: {offenders}"
+
+
 # ── behaviour: the term glosses, in a line a player would type ───────────────
 
 
@@ -191,17 +332,17 @@ def test_ordinary_english_words_stay_out_of_the_dictionary():
     ("line", "term", "expected"),
     [
         # group forming
-        ("inv plz", "inv", "Инвайт"),
-        ("inv plz", "plz", "Плиз"),
+        ("inv plz", "inv", "Инвайт/пригласи"),
+        ("inv plz", "plz", "Плиз/пожалуйста"),
         ("lfm mythic", "mythic", "Эпохальный (сложность)"),
         ("heroic clear tonight", "heroic", "Героический (сложность)"),
         ("need rdps", "rdps", "Дальний ДД"),
         ("mdps stack behind", "mdps", "Ближний ДД"),
         # pulling and dying
-        ("gogo pull", "gogo", "Погнали"),
+        ("gogo pull", "gogo", "Погнали/пошли"),
         ("gogo pull", "pull", "Пулл (начать бой)"),
         ("boss adds", "boss", "Босс"),
-        ("boss adds", "adds", "Аддсы"),
+        ("boss adds", "adds", "Аддсы/добавки"),
         ("wiped on phase 3", "wiped", "Вайпнулись"),
         ("wiped on phase 3", "phase", "Фаза (боя с боссом)"),
         # travel and resurrection — Russian client terminology
@@ -218,7 +359,7 @@ def test_ordinary_english_words_stay_out_of_the_dictionary():
         ("purge that", "purge", "Пурж (снять баффы)"),
         ("arena rated", "rated", "Рейтинговый"),
         # small talk
-        ("cya guys", "cya", "Пока"),
+        ("cya guys", "cya", "Пока/увидимся"),
         ("wb!", "wb", "С возвращением"),
         ("sorry about that", "sorry", "Извини"),
         ("brb bio", "bio", "Отойду (перерыв)"),

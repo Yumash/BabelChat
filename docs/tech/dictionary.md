@@ -79,13 +79,14 @@ After adding terms, test in WoW:
 /babel test
 ```
 
-Or type a message containing your term in chat and check the gloss.
+Or type a message containing your term in chat: it is tinted, and the tooltip
+over it shows the meaning.
 
 There is also a Python-side test suite that runs the addon's Lua under a real
 Lua 5.1 interpreter, so a data change can be checked without launching the game:
 
 ```
-pytest tests/test_addon_dict_engine.py tests/test_addon_dict_corpus.py
+pytest tests/test_addon_dict_engine.py tests/test_addon_dict_corpus.py tests/test_addon_gloss_tooltip.py
 ```
 
 `test_addon_dict_corpus.py` runs the shipped dictionary against real chat lines,
@@ -94,17 +95,22 @@ a rule.
 
 ## What the gloss looks like
 
-The engine appends to the message rather than adding a line under it:
+The engine marks the message and adds nothing to it. A known term is tinted in
+the gloss colour and wrapped in a link; pointing at it (or clicking it) shows
+the meaning:
 
 ```
-wts bis ring 500k  wts = продаю · bis = лучшее в слоте
+wts bis ring 500k      wts, bis tinted; the tooltip over wts: "wts = Продам"
 ```
 
-in grey, at most three pairs and then `+N`, in the order the message says them,
-one entry per distinct term. Earlier versions printed a second line beginning
-with an arrow; that doubled the height of every glossed message and broke
-copy-chat, and the same arrow glyph meant both "annotation follows" and
-"translates to".
+At most three distinct terms per line, the first three in the message. The
+translation is shown whole, alternatives included ("Инвайт/пригласи"), and the
+English cell is added under it when it spells the term out.
+
+Two earlier shapes wrote the meaning into the chat: a second line beginning with
+an arrow, and then a list of `term = translation` pairs after the message. Both
+read as part of the message, to the player and to the screen-reading companion,
+so neither is coming back.
 
 The language is taken from the WoW client on first run, not from a shipped
 default.
@@ -112,14 +118,16 @@ default.
 ## How DictEngine uses the data
 
 At load, `RebuildMasterDict()` walks every enabled category file and builds
-three tables:
+four tables. An entry is `{ cell, english }`: the translation as the data file
+writes it, and the enUS cell.
 
 - `MasterDict[key]` for single words
+- `ByKey[key]` for every indexed term, single or not: what the tooltip looks up
 - `PhraseIndex[first word]` for multi-word terms, longest first, so
   `raid finder` wins over `raid` at the same position
 - `BabbleIndex[first word]` for zone and item-set names from LibBabble, with
   entries that translate to themselves dropped — a partially localised table
-  would otherwise emit `Elwynn Forest = Elwynn Forest`
+  would otherwise mark "Elwynn Forest" for an English client
 
 Matching is one pass over the message. Every word is a maximal run of word
 characters, and all three tables are consulted at the position where that word
@@ -128,4 +136,4 @@ message rather than by hash traversal, and free of the duplicate entries the
 old two-pass version produced.
 
 Item links and colour codes are found first and treated as protected ranges, so
-nothing inside `|Hitem:…|h` or `|cff…|r` is ever glossed.
+nothing inside `|Hitem:…|h` or `|cff…|r` is ever marked.

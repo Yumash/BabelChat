@@ -1,29 +1,30 @@
 -- DictEngine.lua — Dictionary gloss for chat
 -- Based on WoW Translator by Pirson (CurseForge project 1431567)
 --
--- What this is for. The dictionary holds ~380 gaming terms; it cannot translate
+-- What this is for. The dictionary holds ~430 gaming terms; it cannot translate
 -- a sentence and should not pretend to. Its useful job is the part a sentence
--- translator gets WRONG — brez, gilded, soak, lf1m — so the gloss is short, in
--- reading order, and appended to the line rather than doubling its height.
+-- translator gets WRONG — brez, gilded, soak, lf1m.
 --
--- What it used to produce, for one message with three matches:
+-- What it does to a chat line: nothing you can read. A term the dictionary
+-- knows is tinted in the gloss colour and carries a link of our own; pointing
+-- at it (or clicking it) shows what it means — see GlossTooltip.lua.
 --
---     Foo: ty ty ty for the run
---        → ty → Спасибо/спс, ty → Спасибо/спс, ty → Спасибо/спс
---
--- Three problems in one line: the same term three times, the same arrow glyph
--- meaning both "annotation follows" and "maps to", and a newline that doubles
--- every glossed message and breaks copy-chat. Now:
---
---     Foo: ty ty ty for the run  ty = спасибо
+-- Writing the meaning into the line was tried twice, as a second line and then
+-- as "ty = спасибо" appended to the message. Both were read as part of the
+-- message: by the player, and by the screen-reading companion, which recognises
+-- pixels — so the line keeps its text.
 
 local ADDON_NAME, addonTable = ...
 
 -- ==========================================
 -- MASTER DICTIONARY & LOOKUP TABLES
 -- ==========================================
-local MasterDict = {}        -- single word (lower) → translation
-local PhraseIndex = {}       -- first word (lower) → { {lowerPhrase, translation}, ... }
+-- An entry is { cell, english }: `cell` is the translation as the data file
+-- writes it, alternatives included ("Героизм/БЛ"); `english` is the enUS cell,
+-- which spells out an abbreviation and is shown under the translation.
+local MasterDict = {}        -- single word (lower) → entry
+local ByKey = {}             -- every indexed term (lower) → entry, for the tooltip
+local PhraseIndex = {}       -- first word (lower) → { {lowerPhrase, entry}, ... }
 -- LibBabble (zones / item sets) keyed the same way. The old build kept a flat
 -- list of ~11,900 entries and ran string.find over every one of them for every
 -- chat line, three times over when three chat frames showed the message. In a
@@ -31,14 +32,18 @@ local PhraseIndex = {}       -- first word (lower) → { {lowerPhrase, translati
 local BabbleIndex = {}
 
 local ipairs, pairs, type = ipairs, pairs, type
-local string_format, string_gsub, string_lower = string.format, string.gsub, string.lower
+local string_gsub, string_lower = string.gsub, string.lower
 local string_sub, string_len = string.sub, string.len
 local string_byte, string_char = string.byte, string.char
 local table_insert, table_sort, table_concat = table.insert, table.sort, table.concat
 
--- How many pairs to show before collapsing the rest into a count. Four glossed
--- terms on one chat line is already more than anyone reads.
-local MAX_PAIRS = 3
+-- How many distinct terms one chat line may mark. Tinting a fourth word of a
+-- sentence stops being a hint and starts being the message.
+local MAX_TERMS = 3
+
+-- The hyperlink written around a marked term: |Hbabel:<key>|h. Prefixing the
+-- key is what tells our tooltip apart from an item, a player or a spell.
+local LINK_PREFIX = "babel:"
 
 -- LibBabble references (set on init)
 local BZ, BI
@@ -52,25 +57,8 @@ end
 -- HELPERS
 -- ==========================================
 
--- Dictionary values often list alternatives: "Спасибо/спс", "Сорян/извини".
--- That is a lexicographer's note, not a translation, and printing it verbatim
--- is a large part of why the gloss read as sloppy. Show the first.
-local function FirstAlternative(value)
-    local slash = value:find("/", 1, true)
-    return slash and value:sub(1, slash - 1) or value
-end
-
 local function FirstWord(phrase)
     return phrase:match("^[^%s]+") or phrase
-end
-
--- The locale table, read when it is needed rather than captured at load. This
--- file is loaded on its own in tests, and Locales.lua is not always with it; a
--- captured nil would take the gloss down for a piece of decoration.
-local function Localised(key, fallback)
-    local table_of_strings = addonTable.L
-    local value = table_of_strings and table_of_strings[key]
-    return value or fallback
 end
 
 -- Lua has no case folding beyond ASCII, so a sentence that opens with "Спс"
@@ -139,6 +127,7 @@ end
 -- ==========================================
 function addonTable.RebuildMasterDict()
     MasterDict = {}
+    ByKey = {}
     PhraseIndex = {}
     BabbleIndex = {}
 
@@ -167,14 +156,15 @@ function addonTable.RebuildMasterDict()
         if entry.dict and db.dict.settings[entry.key] then
             for term, byLocale in pairs(entry.dict) do
                 local lowerTerm = Lower(term)
-                local translation = FirstAlternative(byLocale[target] or byLocale["enUS"] or term)
+                local meaning = { byLocale[target] or byLocale["enUS"] or term, byLocale["enUS"] or term }
+                ByKey[lowerTerm] = meaning
 
                 if lowerTerm:find(" ", 1, true) then
                     local head = FirstWord(lowerTerm)
                     PhraseIndex[head] = PhraseIndex[head] or {}
-                    table_insert(PhraseIndex[head], { lowerTerm, translation })
+                    table_insert(PhraseIndex[head], { lowerTerm, meaning })
                 else
-                    MasterDict[lowerTerm] = translation
+                    MasterDict[lowerTerm] = meaning
                 end
             end
         end
@@ -197,8 +187,9 @@ function addonTable.RebuildMasterDict()
                 if #english > 3 and localised ~= english then
                     local lowerEnglish = Lower(english)
                     local head = FirstWord(lowerEnglish)
+                    ByKey[lowerEnglish] = { localised, english }
                     BabbleIndex[head] = BabbleIndex[head] or {}
-                    table_insert(BabbleIndex[head], { lowerEnglish, localised })
+                    table_insert(BabbleIndex[head], { lowerEnglish, ByKey[lowerEnglish] })
                 end
             end
         end
@@ -259,24 +250,21 @@ end
 -- ==========================================
 -- MATCH COLLECTION
 -- ==========================================
+-- Every occurrence of an indexed term, in message order: { pos, endPos, key,
+-- term, entry }. `key` is the lower-cased dictionary key the tooltip looks up.
 local function CollectMatches(text)
     local lower = Lower(text)
     local protected = FindProtectedRanges(text)
     local matches = {}
     local taken = {}
-    local seenTerms = {}
 
-    local function claim(startPos, endPos, term, translation)
-        if TouchesRange(protected, startPos, endPos) then return end
-        if TouchesRange(taken, startPos, endPos) then return end
-        if not HasWordBoundaries(text, startPos, endPos) then return end
+    local function claim(startPos, endPos, term, key, entry)
+        if TouchesRange(protected, startPos, endPos) then return endPos end
+        if TouchesRange(taken, startPos, endPos) then return endPos end
+        if not HasWordBoundaries(text, startPos, endPos) then return endPos end
         table_insert(taken, { startPos, endPos })
-        -- One entry per distinct term: "ty ty ty" is one thing worth saying,
-        -- not three.
-        local key = Lower(term)
-        if seenTerms[key] then return end
-        seenTerms[key] = true
-        table_insert(matches, { pos = startPos, term = term, translation = translation })
+        table_insert(matches, { pos = startPos, endPos = endPos, key = key, term = term, entry = entry })
+        return endPos
     end
 
     -- Longest entry in a bucket that the message actually continues with.
@@ -285,7 +273,7 @@ local function CollectMatches(text)
         for _, entry in ipairs(bucket) do
             local endPos = atPos + #entry[1] - 1
             if string_sub(lower, atPos, endPos) == entry[1] then
-                claim(atPos, endPos, string_sub(text, atPos, endPos), entry[2])
+                claim(atPos, endPos, string_sub(text, atPos, endPos), entry[1], entry[2])
                 return
             end
         end
@@ -323,7 +311,7 @@ local function CollectMatches(text)
 
             local single = MasterDict[bareLower]
             if single then
-                claim(wordStart, wordEnd, bare, single)
+                claim(wordStart, wordEnd, bare, bareLower, single)
             end
         end
     end
@@ -332,17 +320,76 @@ local function CollectMatches(text)
     return matches
 end
 
+-- The occurrences a chat line will mark: the first MAX_TERMS distinct terms of
+-- the message, every time each of them appears. A term that only shows up
+-- after three others is left alone — there is nothing special about it that a
+-- reader would miss, and the fourth tint is where a hint turns into noise.
+local function Markable(text)
+    local matches = CollectMatches(text)
+    local kept, seen = {}, {}
+    local distinct = 0
+    for _, match in ipairs(matches) do
+        if seen[match.key] then
+            table_insert(kept, match)
+        elseif distinct < MAX_TERMS then
+            seen[match.key] = true
+            distinct = distinct + 1
+            table_insert(kept, match)
+        end
+    end
+    return distinct > 0 and kept or nil
+end
+
+-- ==========================================
+-- COLOUR CONTEXT
+-- ==========================================
+
+-- For each marked occurrence, the colour codes that were open around it. A
+-- mark ends in |r, which closes the tint; without putting the enclosing codes
+-- back, everything after the first marked word in a coloured message — a yell,
+-- a channel name, a class-coloured line — drops to the default colour.
+--
+-- |r restores the colour that was open before the last |c, so the open codes
+-- are a stack. It is read straight off the message, once, in step with the
+-- occurrences; codes inside a hyperlink are read like any other, which is
+-- right: they balance.
+local function OpenColours(text, occurrences)
+    local open = {}
+    local colours = {}
+    local at = 1
+    for index, occurrence in ipairs(occurrences) do
+        local limit = occurrence.pos
+        while at < limit do
+            local code = text:find("|", at, true)
+            if not code or code >= limit then break end
+            if text:sub(code, code + 2) == "|cn" then
+                -- "|cnNAME:" ends at its colon, not at the next control character
+                local finish = text:find(":", code + 3, true)
+                if finish then
+                    table_insert(open, text:sub(code, finish))
+                    at = finish + 1
+                else
+                    at = code + 3
+                end
+            elseif text:sub(code, code + 1) == "|c" then
+                table_insert(open, text:sub(code, code + 9))
+                at = code + 10
+            elseif text:sub(code, code + 1) == "|r" then
+                open[#open] = nil
+                at = code + 2
+            else
+                at = code + 1
+            end
+        end
+        colours[index] = table_concat(open)
+    end
+    return colours
+end
+
 -- ==========================================
 -- PUBLIC API
 -- ==========================================
 
--- True when the gloss should stay out of the chat window.
---
--- The companion shows a full sentence translation of the same message, so
--- printing a term list next to it is two answers to one question. This asks
--- whether the player set the companion up — the addon has no way to see
--- whether the app is running right now, since the buffer is read-only from the
--- app's side and nothing is ever written back.
 -- How many entries the engine currently holds, across all three of the places
 -- it keeps them. Exported so a test can watch a category toggle take effect
 -- rather than infer it from the shape of the source.
@@ -362,51 +409,83 @@ function addonTable.ShouldSuppressGloss()
     return (db.companion and db.companion.enabled) == true
 end
 
+function addonTable.GlossAllowed(force)
+    local db = BabelChatDB
+    if type(db) ~= "table" or not db.dict or not db.dict.enabled then return false end
+    return force or not addonTable.ShouldSuppressGloss()
+end
+
+-- The terms a line would mark, once each and in message order:
+-- { term, key, cell, english }. Returns nil when the line is not marked.
+function addonTable.GlossEntries(text, force)
+    if type(text) ~= "string" or not addonTable.GlossAllowed(force) then return nil end
+
+    local kept = Markable(text)
+    if not kept then return nil end
+
+    local entries, seen = {}, {}
+    for _, match in ipairs(kept) do
+        if not seen[match.key] then
+            seen[match.key] = true
+            table_insert(entries, { term = match.term, key = match.key, cell = match.entry[1], english = match.entry[2] })
+        end
+    end
+    return entries
+end
+
+-- What a link of ours means: { term, key, cell, english } for a dictionary
+-- key, or nil when the dictionary no longer has it — a category switched off
+-- after the line was written, or a key that was never ours. `english` is left
+-- out when it only repeats the term or the translation: spelling out "warlock"
+-- as "Warlock" is not an explanation.
+function addonTable.LookupTerm(key)
+    local lower = Lower(key)
+    local entry = ByKey[lower]
+    if not entry then return nil end
+    local english = entry[2]
+    if Lower(english) == lower or english == entry[1] then english = nil end
+    return { term = key, key = lower, cell = entry[1], english = english }
+end
+
 -- Returns (displayText, changed). `changed` is what the chat filter uses to
 -- decide whether to rewrite the line.
 -- `force` skips the "stay quiet while the companion is running" rule. Only
 -- /babel test passes it: a test that answers "no dictionary match" because the
 -- addon is deliberately silent is telling the player the wrong thing, and the
 -- one moment they are looking for an answer is the worst moment to be coy.
+--
+-- The words of the message are not touched. Each marked term is wrapped in the
+-- gloss colour and a link of our own, so the line still reads — and is still
+-- read off the screen by the companion — as what the player typed.
 function addonTable.TranslateChat(text, force)
-    local db = BabelChatDB
-    if type(text) ~= "string" or not db or not db.dict or not db.dict.enabled then
-        return text, false
-    end
-    if not force and addonTable.ShouldSuppressGloss() then
+    if type(text) ~= "string" or not addonTable.GlossAllowed(force) then
         return text, false
     end
 
-    local matches = CollectMatches(text)
-    if #matches == 0 then
+    local kept = Markable(text)
+    if not kept then
         return text, false
     end
 
-    local pairsShown = {}
-    for index = 1, #matches do
-        if index > MAX_PAIRS then break end
-        local match = matches[index]
-        table_insert(pairsShown, match.term .. " = " .. match.translation)
-    end
+    local tint = "|cff" .. (BabelChatDB.dict.chatColor or "808080")
+    local colours = OpenColours(text, kept)
 
-    local gloss = table_concat(pairsShown, " · ")
-    local hidden = #matches - #pairsShown
-    if hidden > 0 then
-        -- Separated like any other entry and given a word. Written as " +4" it
-        -- ran straight onto the end of the last translation and read as part of
-        -- it — "HC = Хероик +4" looks like a term, not like a count of what did
-        -- not fit.
-        gloss = gloss .. " · " .. string_format(Localised("GLOSS_MORE", "+%d"), hidden)
+    local out = {}
+    local from = 1
+    for index, match in ipairs(kept) do
+        table_insert(out, string_sub(text, from, match.pos - 1))
+        table_insert(out, tint .. "|H" .. LINK_PREFIX .. match.key .. "|h")
+        table_insert(out, string_sub(text, match.pos, match.endPos))
+        table_insert(out, "|h|r" .. colours[index])
+        from = match.endPos + 1
     end
+    table_insert(out, string_sub(text, from))
 
-    -- Appended to the same line, not a second one. A newline here doubled the
-    -- height of every glossed message and broke copy-chat, and the arrow that
-    -- introduced it was the same glyph used between term and translation.
-    local colour = db.dict.chatColor or "808080"
-    return text .. "  " .. string_format("|cff%s%s|r", colour, gloss), true
+    return table_concat(out), true
 end
 
 -- Exposed for tests: the pieces above are where the defects lived.
 addonTable._CollectMatches = CollectMatches
 addonTable._FindProtectedRanges = FindProtectedRanges
-addonTable._FirstAlternative = FirstAlternative
+addonTable.GlossLinkPrefix = LINK_PREFIX
+

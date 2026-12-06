@@ -12,6 +12,7 @@ the twenty lines below lost their gloss entirely before this was caught.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -65,14 +66,31 @@ def shipped():
 
 
 def glossed_terms(harness, line: str) -> set[str]:
-    """The terms the engine reported for a line, as a set of source words."""
-    text, changed = harness.addon_table.TranslateChat(line)
-    if not changed:
+    """The terms the engine marks in a line, as a set of source words."""
+    entries = harness.addon_table.GlossEntries(line)
+    if entries is None:
         return set()
-    tail = text[len(line):]
-    # The gloss is wrapped in the chat colour code the panel configures.
-    tail = tail.replace("|cff808080", "").replace("|r", "").strip()
-    return {pair.split(" = ")[0].strip() for pair in tail.split(" · ") if " = " in pair}
+    return {row.term.lower() for row in entries.values()}
+
+
+# ── the line the owner sent a screenshot of ──────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["no lock", "who need 123", "123"],
+)
+def test_a_marked_line_still_reads_as_what_was_typed(shipped, line):
+    """The gloss used to be appended to the line — "who need 123  need = Нужен ·
+    123 = Summon" — and a screen reader took the appended words for the message.
+    With the shipped dictionary, which knows "need", "lock" and "123", the line
+    comes back with its own words and nothing after them."""
+    text, changed = shipped.addon_table.TranslateChat(line)
+
+    assert changed is True, "the shipped dictionary should mark this line"
+    assert re.sub(r"\|cff[0-9a-fA-F]{6}\|Hbabel:[^|]*\|h([^|]*?)\|h\|r", r"\1", text) == line
+    assert " = " not in text
+    assert "|" not in text.replace("|cff808080", "").replace("|Hbabel:", "").replace("|h", "").replace("|r", "")
 
 
 # ── the shape of a real LFG line ─────────────────────────────────────────────
