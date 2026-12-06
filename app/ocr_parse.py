@@ -32,6 +32,7 @@ from app.ocr_vocabulary import (
     GROUP_CHANNELS,
     PUBLIC_CHANNELS,
     SAY_VERBS,
+    SYSTEM_LINE_LEADS,
     WHISPER_FROM_VERBS,
     WHISPER_TO_LEADS,
     WHISPER_TO_LEADS_BRACKETED,
@@ -76,10 +77,17 @@ _RE_NEW_ENTRY_HINT = re.compile(
     r"you\b|вы\b|ты\b|tú\b|usted\b|"
     r"loot\b|quest\b|reputation\b|experience\b|"
     r"[^\s]+ (?:has|have) (?:come online|gone offline|joined|left)|"
-    r"[^\s]+ (?:присоединил|покинул|входит|выходит)"
-    r")",
+    r"[^\s]+ (?:присоединил|покинул|входит|выходит)|" + "|".join(SYSTEM_LINE_LEADS.values()) + r")",
     re.IGNORECASE,
 )
+
+# A channel tag with nothing after it but a couple of letters: what a message in
+# a script the model does not know reads as. The Latin-script models read
+# "[Guild] Тест-Ярость: кто идёт в подземелье" as "[Gi] -:" with a confidence as
+# high as real text, so neither the confidence nor the vocabulary can tell it.
+# Its shape can: a real continuation that opens with a bracket is an item or
+# achievement link, and a link has a name.
+_RE_TAG_ONLY = re.compile(r"^\[[^\]]*\]?\s*[:;,.\-–—]*\s*\w{0,2}\s*$")
 
 # The GTK overlay renders "original  →  translation". If the capture region
 # overlaps the overlay, its own rows must never be read back as chat.
@@ -205,7 +213,12 @@ def classify_line(line: str) -> ScreenMessage | None:
 
 
 def _starts_new_entry(line: str) -> bool:
-    return classify_line(line) is not None or bool(_RE_NEW_ENTRY_HINT.match(line.strip()))
+    stripped = line.strip()
+    return (
+        classify_line(line) is not None
+        or bool(_RE_NEW_ENTRY_HINT.match(stripped))
+        or bool(_RE_TAG_ONLY.match(stripped))
+    )
 
 
 # ── boxes -> lines -> entries ────────────────────────────────────────────────

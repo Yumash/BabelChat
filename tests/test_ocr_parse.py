@@ -239,6 +239,153 @@ def test_a_system_line_is_not_glued_onto_the_message_above_it() -> None:
     assert frame[1].msg is None
 
 
+@pytest.mark.parametrize(
+    "garbage",
+    [
+        "[Gi] -:",  # default model: "[Guild] Тест-Ярость: кто идёт в подземелье"
+        "[     з",  # latin model, same line
+        "[Party] : p",  # latin model: "[Party] Артас: Привет всем"
+        "[2.  - ] :",  # default model: "[2. Общий - Дуротар] Игорь: продам меч"
+        "[    :00",  # latin model: "[Гильдия] Вася: рейд в 20:00"
+    ],
+)
+def test_a_cyrillic_line_the_model_cannot_read_is_not_glued_onto_the_message_above_it(garbage: str) -> None:
+    """A recognition model that only knows Latin letters reads a Cyrillic message
+    as its channel tag and nothing else, at a confidence as high as real text. The
+    tag is left over from a message of its own, not the end of the one above."""
+    frame = frame_from_lines(["[Raid] Grexion-Bloodsail: wts crest", garbage])
+    assert len(frame) == 2
+    assert frame[0].msg is not None and frame[0].msg.text == "wts crest"
+    assert frame[1].msg is None
+
+
+def test_a_wrapped_line_that_begins_with_a_link_is_still_joined() -> None:
+    frame = frame_from_lines(["[Guild] Thrall: I just got", "[Thunderfury, Blessed Blade] today"])
+    assert len(frame) == 1
+    assert frame[0].msg is not None
+    assert frame[0].msg.text == "I just got [Thunderfury, Blessed Blade] today"
+
+
+# ── system lines in the other client languages ───────────────────────────────
+#
+# One frame per locale: a player message, the system lines the client prints
+# right after it (wording from the client's GlobalStrings), and a message in that
+# language that must not be mistaken for one of them.
+
+_SYSTEM_LINES = {
+    "deDE": (
+        "[Gilde] Thrall: gz",
+        [
+            "Ihr erhaltet Beute: [Donnerbrut]",
+            "Ihr bekommt 120 Erfahrung.",
+            "Eure Fertigkeit 'Schneiderei' hat sich auf 50 erhöht.",
+            "Thrall ist jetzt online.",
+            "Quest angenommen: Die Höhlen der Zeit",
+            "Thrall bekommt Beute: [Donnerbrut]",
+        ],
+        ("[Gilde] Jaina: ich habe eine Legendary bekommen", "GUILD"),
+    ),
+    "frFR": (
+        "[Guilde] Thrall: gz",
+        [
+            "Vous recevez le butin : [Sulfuras]",
+            "Vous gagnez 120 points d'expérience.",
+            "Votre compétence en Couture est maintenant de 50.",
+            "Thrall vient de se connecter.",
+            "Réputation auprès de Darnassus augmentée de 25 points.",
+            "Quête acceptée : Les Grottes du Temps",
+            "Thrall reçoit le butin : [Objet]",
+        ],
+        ("[Guilde] Jaina: j'ai reçu un objet légendaire", "GUILD"),
+    ),
+    "ptBR": (
+        "[Guilda] Thrall: gz",
+        [
+            "Você recebe o saque: [Lâmina]",
+            "Você ganha 120 de experiência.",
+            "Sua perícia em Costura subiu para 50.",
+            "Thrall se conectou.",
+            "Reputação com Darnassus aumentou em 25.",
+            "Missão aceita: As Cavernas do Tempo",
+            "Thrall recebe o saque: [Lâmina]",
+        ],
+        ("[Guilda] Jaina: eu consegui uma lendária", "GUILD"),
+    ),
+    "itIT": (
+        "[Gilda] Thrall: gz",
+        [
+            "Hai ricevuto: [Fulmine]",
+            "Guadagni 120 esperienza.",
+            "La tua competenza in Sartoria ha raggiunto il livello 50.",
+            "Thrall è ora online.",
+            "La reputazione con Darnassus è aumentata di 25.",
+            'Missione "Le Caverne del Tempo" accettata.',
+            "Thrall ha ricevuto: [Oggetto]",
+        ],
+        ("[Gilda] Jaina: ho ottenuto un leggendario", "GUILD"),
+    ),
+    "koKR": (
+        "[길드] Thrall: gg",
+        [
+            "아이템을 획득했습니다: [뇌전]",
+            "120의 경험치를 획득했습니다.",
+            "기술이 향상되었습니다: 재봉술 (50)",
+            "Thrall 님이 게임에 접속했습니다.",
+            "퀘스트를 수락했습니다: 시간의 동굴",
+            "Thrall 님이 아이템을 획득했습니다: [뇌전]",
+        ],
+        ("[길드] Jaina: 전설 아이템을 얻었어", "CHANNEL:0:길드"),
+    ),
+    "zhCN": (
+        "[公会] Thrall: gg",
+        [
+            "你获得了物品：[风剑]",
+            "你获得了120点经验值。",
+            "你的裁缝技能提高到了50。",
+            "Thrall上线了。",
+            "接受任务：时光洞穴",
+            "Thrall获得了物品：[风剑]。",
+            "Jaina下线了。",
+        ],
+        ("[公会] Jaina: 我获得了一把传说武器", "CHANNEL:0:公会"),
+    ),
+    "zhTW": (
+        "[公會] Thrall: gg",
+        [
+            "你拾取了物品:[風劍]",
+            "你獲得了120點經驗值。",
+            "你的裁縫技能提高到了50。",
+            "Thrall上線了。",
+            "接受任務:時光洞穴",
+            "Thrall獲得戰利品:[風劍]。",
+            "Jaina下線了。",
+        ],
+        ("[公會] Jaina: 我拿到一把傳說武器", "CHANNEL:0:公會"),
+    ),
+}
+
+
+@pytest.mark.parametrize("locale", list(_SYSTEM_LINES))
+def test_system_lines_in_more_client_languages_stay_off_the_message_above(locale: str) -> None:
+    message, system_lines, (own_message, token) = _SYSTEM_LINES[locale]
+    for system_line in system_lines:
+        frame = frame_from_lines([message, system_line])
+        assert len(frame) == 2, system_line
+        assert frame[0].msg is not None and frame[0].msg.text == message.split(": ", 1)[1], system_line
+        assert frame[1].msg is None, system_line
+    # A message in that language is a message, whatever it says about loot.
+    own = frame_from_lines([message, system_lines[0], own_message])
+    assert own[-1].msg is not None and own[-1].msg.token == token
+    assert own[0].msg is not None and own[0].msg.text == message.split(": ", 1)[1]
+
+
+def test_a_wrapped_german_message_is_still_joined() -> None:
+    frame = frame_from_lines(["[Gilde] Thrall: ich habe eine Legendary bekommen und", "damit das Achievement"])
+    assert len(frame) == 1
+    assert frame[0].msg is not None
+    assert frame[0].msg.text == "ich habe eine Legendary bekommen und damit das Achievement"
+
+
 # ── diffing ──────────────────────────────────────────────────────────────────
 
 _CHAT = [
