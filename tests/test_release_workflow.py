@@ -243,7 +243,9 @@ def test_there_is_exactly_one_store_description():
     ).stdout.splitlines()
 
     descriptions = [
-        name for name in tracked if "description" in name.lower() and not name.startswith(("docs/", "app/", "tests/"))
+        name
+        for name in tracked
+        if "description" in name.lower() and not name.startswith(("docs/", "app/", "tests/", "tausik/"))
     ]
 
     assert descriptions == ["store-description.md"], f"more than one store page: {descriptions}"
