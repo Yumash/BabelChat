@@ -66,7 +66,6 @@ STRINGS: dict[str, str] = {
     "wizard.ready.own_lang": "Su idioma:",
     "wizard.ready.target_lang": "Traducir a:",
     "wizard.ready.not_configured": "(no configurado)",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.title": "Configuración de BabelChat",
     "settings.tab.general": "General",
@@ -85,7 +84,6 @@ STRINGS: dict[str, str] = {
     "settings.privacy.clear_cache_hint": "La caché guarda el texto original de los mensajes durante siete días.",
     "settings.privacy.clear_cache_unavailable": "La caché solo puede borrarse mientras la traducción está activa",
     "settings.privacy.cleared": "Se eliminaron {n} entradas",
-
     # ── provider ────────────────────────────────────────────────────
     "provider.gigachat.note": "Gratis para particulares: 1M de tokens al año, sin tarjeta — basta un Sber ID.",
     "provider.gigachat.client_id": "Client ID",
@@ -100,13 +98,10 @@ STRINGS: dict[str, str] = {
     "provider.microsoft.note": "Plan gratuito: 2M de caracteres al mes, sin tarjeta — pero hace falta una cuenta de Azure.",
     "provider.microsoft.key": "Clave de API de Microsoft Translator",
     "provider.microsoft.region": "Región de Azure",
-
     # ── addon ───────────────────────────────────────────────────────
     "addon.install_failed": "✗ No se pudo copiar el complemento: {detail}. Comprueba que WoW esté cerrado y la carpeta sea escribible.",
-
     # ── about ───────────────────────────────────────────────────────
     "about.donate_card": "Apoyar con tarjeta (SBP, Visa, Mastercard)",
-
     # ── provider ────────────────────────────────────────────────────
     "provider.guide": "Guía paso a paso",
     "provider.get_key": "Obtener clave",
@@ -114,10 +109,8 @@ STRINGS: dict[str, str] = {
     "provider.mymemory.email_hint": "sube el límite a 50.000 palabras",
     "provider.microsoft.portal": "Portal de Azure",
     "provider.microsoft.region_hint": "p. ej. westeurope",
-
     # ── wizard ──────────────────────────────────────────────────────
     "wizard.api.explain": "Estas claves solo sirven para traducir frases completas — el diccionario integrado ya funciona gratis sin ninguna. Rellena el proveedor que tengas; si no tienes ninguno, continúa y configúralo luego.",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.api.reveal": "Mostrar clave",
     "settings.api.preferred": "Traductor preferido:",
@@ -185,11 +178,9 @@ STRINGS: dict[str, str] = {
     "settings.hk_group": "Atajos de teclado",
     "settings.hk.toggle_translate": "Activar/desactivar traducción:",
     "settings.hk.toggle_translate_hint": "Mostrar/ocultar traducciones en el overlay",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.clipboard.empty": "No hay texto en el portapapeles",
     "overlay.clipboard.done": "Traducción copiada al portapapeles",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.hk.clipboard": "Traducir portapapeles:",
     "settings.hk.clipboard_hint": "Traducir texto del portapapeles y copiar el resultado",
@@ -198,7 +189,6 @@ STRINGS: dict[str, str] = {
     "settings.hk.clear": "Borrar",
     "settings.hk.press_keys": "Pulse las teclas...",
     "settings.hk.none": "(ninguno)",
-
     # ── tray ────────────────────────────────────────────────────────
     "tray.hide_overlay": "Ocultar overlay",
     "tray.show_overlay": "Mostrar overlay",
@@ -208,7 +198,6 @@ STRINGS: dict[str, str] = {
     "tray.settings": "Configuración",
     "tray.about": "Acerca de",
     "tray.quit": "Salir",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.settings": "⚙ Configuración",
     "overlay.opacity": "Opacidad:",
@@ -242,20 +231,18 @@ STRINGS: dict[str, str] = {
     "overlay.reply.translating": "Traduciendo...",
     "overlay.reply.error": "Error de traducción",
     "overlay.reply.input_hint": "Escriba un mensaje... (Enter para traducir)",
-
     # ── about ───────────────────────────────────────────────────────
     "about.title": "Acerca de BabelChat",
     "about.subtitle": "Traductor de chat de WoW en tiempo real",
     "about.developer": "Desarrollador:",
     "about.license": "Licencia: MIT",
-    "about.glossary_credit": "Glosario de términos: <a href=\"https://www.curseforge.com/wow/addons/wow-translator\" style=\"color: #FFD200;\">WoW Translator</a> de Pirson",
+    "about.glossary_credit": 'Glosario de términos: <a href="https://www.curseforge.com/wow/addons/wow-translator" style="color: #FFD200;">WoW Translator</a> de Pirson',
     "about.close": "Cerrar",
     "about.donate": "Apoyar el proyecto",
     "about.donate_dictionary": "Diccionario de términos WoW — Pirson",
     "about.donate_dictionary_desc": "Idea de traducción en el juego y diccionario de 314 términos en 14 idiomas",
     "about.donate_app": "Aplicación acompañante — Andrey Yumashev",
     "about.donate_app_desc": "Overlay, traducción DeepL, lectura de memoria, streaming",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.session_start": "nueva sesión",
     # ── error ────────────────────────────────────────────────────
@@ -263,7 +250,8 @@ STRINGS: dict[str, str] = {
     "error.cert_missing": "No hay certificado en esa ruta. Deja el campo vacío: la raíz necesaria viene con la app.",
     "error.cert_not_pem": "No es un archivo PEM. Debe empezar por BEGIN CERTIFICATE. Más fácil: deja el campo vacío, la raíz viene incluida.",
     "error.cert_unreadable": "No se puede leer el certificado — revisa los permisos. Déjalo vacío si dudas: la raíz viene incluida.",
-    "error.tls_untrusted": "Conexión no confiable. Suele significar que el campo del certificado apunta al archivo equivocado — déjalo vacío, la raíz viene incluida.",    "settings.api.optional": " — opcional",
+    "error.tls_untrusted": "Conexión no confiable. Suele significar que el campo del certificado apunta al archivo equivocado — déjalo vacío, la raíz viene incluida.",
+    "settings.api.optional": " — opcional",
     "error.credential_shape": "El servidor no pudo leer las credenciales. Normalmente significa que la clave de autorización completa — la cadena larga que termina en == — se pegó en el campo Client Secret. Hacen falta los dos valores por separado: Client ID y Client Secret, ambos con la forma 01234567-89ab-cdef-0123-456789abcdef.",
     "error.scope_rejected": "La clave funciona, pero el proyecto está en el plan equivocado: la aplicación pide acceso para particulares (GIGACHAT_API_PERS) y este proyecto no lo tiene. Cree un proyecto GigaChat API con acceso para particulares.",
     "error.credential_missing": "Rellene ambos campos: Client ID y Client Secret. Los dos aparecen en la página del proyecto en Sber Studio.",
@@ -290,11 +278,11 @@ STRINGS: dict[str, str] = {
     "wizard.source.test_empty": "No se lee nada en esa área. ¿El chat está visible y sin otra ventana encima?",
     "wizard.source.test_fail": "No se pudo leer la pantalla: {e}",
     "wizard.source.method": "Captura de pantalla: {method}",
-    "wizard.source.tips": "Mantenga el área del chat fuera del overlay de BabelChat y desactive el desvanecimiento del chat en WoW para que las líneas no desaparezcan.",
+    "wizard.source.tips": "Mantenga el área del chat fuera del overlay de BabelChat y desactive el desvanecimiento del chat en WoW para que las líneas no desaparezcan. WoW debe ejecutarse en modo «Ventana» o «Ventana (pantalla completa)»: la pantalla completa exclusiva se captura como una pantalla negra.",
     "wizard.source.no_engine": "No hay ningún motor de reconocimiento de texto instalado. Instale uno con: pip install rapidocr onnxruntime",
     "wizard.summary.source_ocr": "Origen del chat: pantalla (OCR)",
     "wizard.summary.source_memory": "Origen del chat: memoria del juego",
-    "wizard.summary.area": "Área del chat: {state}",
+    "wizard.summary.area": "{state}",
     "region.hint": "Dibuje un recuadro alrededor de la ventana de chat de WoW. Esc cancela.",
     "settings.capture_group": "Origen del chat",
     "settings.capture.interval": "Revisar la pantalla cada (segundos)",

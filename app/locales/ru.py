@@ -67,7 +67,6 @@ STRINGS: dict[str, str] = {
     "wizard.ready.own_lang": "Ваш язык:",
     "wizard.ready.target_lang": "Переводить на:",
     "wizard.ready.not_configured": "(не настроено)",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.title": "Настройки BabelChat",
     "settings.tab.general": "Основные",
@@ -86,7 +85,6 @@ STRINGS: dict[str, str] = {
     "settings.privacy.clear_cache_hint": "Кэш хранит исходные тексты сообщений семь суток.",
     "settings.privacy.clear_cache_unavailable": "Кэш можно очистить только при запущенном переводе",
     "settings.privacy.cleared": "Удалено записей: {n}",
-
     # ── provider ────────────────────────────────────────────────────
     "provider.gigachat.note": "Бесплатно для физлиц: 1 млн токенов в год, без карты — достаточно Сбер ID, работает из России без VPN.",
     "provider.gigachat.client_id": "Client ID",
@@ -101,13 +99,10 @@ STRINGS: dict[str, str] = {
     "provider.microsoft.note": "Бесплатный тариф: 2 млн символов в месяц, карта не нужна — но потребуется аккаунт Azure.",
     "provider.microsoft.key": "Ключ API Microsoft Translator",
     "provider.microsoft.region": "Регион Azure",
-
     # ── addon ───────────────────────────────────────────────────────
     "addon.install_failed": "✗ Не удалось скопировать аддон: {detail}. Проверьте, что WoW закрыт и папка доступна для записи.",
-
     # ── about ───────────────────────────────────────────────────────
     "about.donate_card": "Поддержать картой (СБП, Visa, Mastercard)",
-
     # ── provider ────────────────────────────────────────────────────
     "provider.guide": "Пошаговая инструкция",
     "provider.get_key": "Получить ключ",
@@ -115,10 +110,8 @@ STRINGS: dict[str, str] = {
     "provider.mymemory.email_hint": "поднимает лимит до 50 000 слов в день",
     "provider.microsoft.portal": "Портал Azure",
     "provider.microsoft.region_hint": "например westeurope",
-
     # ── wizard ──────────────────────────────────────────────────────
     "wizard.api.explain": "Ключи нужны только для перевода целыми предложениями — встроенный словарь работает бесплатно и без них. Заполните того провайдера, который у вас есть; если ни одного нет, продолжайте и настройте позже в настройках.",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.api.reveal": "Показать ключ",
     "settings.api.preferred": "Основной переводчик:",
@@ -186,11 +179,9 @@ STRINGS: dict[str, str] = {
     "settings.hk_group": "Горячие клавиши",
     "settings.hk.toggle_translate": "Перевод вкл/выкл:",
     "settings.hk.toggle_translate_hint": "Показать/скрыть переводы в оверлее",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.clipboard.empty": "В буфере обмена нет текста",
     "overlay.clipboard.done": "Перевод скопирован в буфер",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.hk.clipboard": "Перевод из буфера:",
     "settings.hk.clipboard_hint": "Перевести текст из буфера обмена и скопировать результат",
@@ -199,7 +190,6 @@ STRINGS: dict[str, str] = {
     "settings.hk.clear": "Сброс",
     "settings.hk.press_keys": "Нажмите клавиши...",
     "settings.hk.none": "(нет)",
-
     # ── tray ────────────────────────────────────────────────────────
     "tray.hide_overlay": "Скрыть оверлей",
     "tray.show_overlay": "Показать оверлей",
@@ -209,7 +199,6 @@ STRINGS: dict[str, str] = {
     "tray.settings": "Настройки",
     "tray.about": "О программе",
     "tray.quit": "Выход",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.settings": "⚙ Настройки",
     "overlay.opacity": "Прозрачность:",
@@ -243,20 +232,18 @@ STRINGS: dict[str, str] = {
     "overlay.reply.translating": "Перевод...",
     "overlay.reply.error": "Ошибка перевода",
     "overlay.reply.input_hint": "Введите сообщение... (Enter — перевести)",
-
     # ── about ───────────────────────────────────────────────────────
     "about.title": "О программе",
     "about.subtitle": "Переводчик чата WoW в реальном времени",
     "about.developer": "Разработчик:",
     "about.license": "Лицензия: MIT",
-    "about.glossary_credit": "Глоссарий терминов: <a href=\"https://www.curseforge.com/wow/addons/wow-translator\" style=\"color: #FFD200;\">WoW Translator</a>, автор Pirson",
+    "about.glossary_credit": 'Глоссарий терминов: <a href="https://www.curseforge.com/wow/addons/wow-translator" style="color: #FFD200;">WoW Translator</a>, автор Pirson',
     "about.close": "Закрыть",
     "about.donate": "Поддержать проект",
     "about.donate_dictionary": "Словарь WoW терминов — Pirson",
     "about.donate_dictionary_desc": "Идея внутриигрового перевода и словарь 314 терминов на 14 языках",
     "about.donate_app": "Приложение-компаньон — Andrey Yumashev",
     "about.donate_app_desc": "Оверлей, перевод DeepL, чтение памяти, стриминг",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.session_start": "новая сессия",
     # ── error ────────────────────────────────────────────────────
@@ -264,7 +251,8 @@ STRINGS: dict[str, str] = {
     "error.cert_missing": "Файл сертификата не найден по указанному пути. Оставьте поле пустым — нужный корневой сертификат уже встроен в приложение.",
     "error.cert_not_pem": "Это не PEM-файл. Нужен текстовый .pem, начинающийся с BEGIN CERTIFICATE. Проще оставить поле пустым — корневой сертификат встроен.",
     "error.cert_unreadable": "Файл сертификата не читается — проверьте права доступа. Оставьте поле пустым, если не уверены: корневой сертификат встроен.",
-    "error.tls_untrusted": "Соединение не доверено. Обычно это значит, что в поле сертификата указан не тот файл — оставьте его пустым, нужный корневой уже встроен.",    "settings.api.optional": " — необязательно",
+    "error.tls_untrusted": "Соединение не доверено. Обычно это значит, что в поле сертификата указан не тот файл — оставьте его пустым, нужный корневой уже встроен.",
+    "settings.api.optional": " — необязательно",
     "error.credential_shape": "Сервер не смог разобрать учётные данные. Обычно это значит, что в поле Client Secret вставлен «ключ авторизации» целиком — длинная строка, оканчивающаяся на ==. Нужны два отдельных значения: Client ID и Client Secret, оба вида 01234567-89ab-cdef-0123-456789abcdef.",
     "error.scope_rejected": "Ключ рабочий, но проект создан не на том тарифе: приложение просит доступ для физлиц (GIGACHAT_API_PERS), а у этого проекта его нет. Создайте проект GigaChat API с доступом «для физических лиц».",
     "error.credential_missing": "Заполните оба поля: Client ID и Client Secret. Они показаны на странице проекта в Сбер Studio.",
@@ -291,11 +279,11 @@ STRINGS: dict[str, str] = {
     "wizard.source.test_empty": "В этой области ничего не читается. Чат виден и не закрыт другим окном?",
     "wizard.source.test_fail": "Не удалось прочитать экран: {e}",
     "wizard.source.method": "Захват экрана: {method}",
-    "wizard.source.tips": "Не размещайте область чата под оверлеем BabelChat и отключите затухание чата в WoW, чтобы строки не пропадали.",
+    "wizard.source.tips": "Не размещайте область чата под оверлеем BabelChat и отключите затухание чата в WoW, чтобы строки не пропадали. WoW должен работать в режиме «Оконный» или «Оконный (полноэкранный)»: эксклюзивный полноэкранный режим захватывается как чёрный экран.",
     "wizard.source.no_engine": "Не установлен движок распознавания текста. Установите его: pip install rapidocr onnxruntime",
     "wizard.summary.source_ocr": "Источник чата: экран (OCR)",
     "wizard.summary.source_memory": "Источник чата: память игры",
-    "wizard.summary.area": "Область чата: {state}",
+    "wizard.summary.area": "{state}",
     "region.hint": "Обведите рамкой окно чата WoW. Esc — отмена.",
     "settings.capture_group": "Источник чата",
     "settings.capture.interval": "Проверять экран каждые (секунд)",

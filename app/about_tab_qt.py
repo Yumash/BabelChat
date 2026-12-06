@@ -34,7 +34,6 @@ WALLETS: tuple[tuple[str, str], ...] = (
 )
 
 
-
 def build_about_tab(dialog) -> QWidget:
     tab = QWidget()
     layout = QVBoxLayout(tab)
@@ -128,8 +127,7 @@ def build_about_tab(dialog) -> QWidget:
     layout.addWidget(app_donate_desc)
 
     card_link = QLabel(
-        f'<a href="{DONATE_CARD_URL}" style="color: #FFD200; font-size: 12px;">'
-        f"{tr('about.donate_card')}</a>"
+        f'<a href="{DONATE_CARD_URL}" style="color: #FFD200; font-size: 12px;">{tr("about.donate_card")}</a>'
     )
     card_link.setAlignment(Qt.AlignmentFlag.AlignCenter)
     card_link.setOpenExternalLinks(True)
@@ -151,12 +149,14 @@ def build_about_tab(dialog) -> QWidget:
         row.addWidget(addr_field)
 
         copy_btn = QPushButton(tr("overlay.reply.copy"))
-        copy_btn.setFixedWidth(80)
+        # A minimum, not a fixed width: "Копировать" needs more than "Copy".
+        copy_btn.setMinimumWidth(100)
         copy_btn.clicked.connect(lambda checked, a=addr: QApplication.clipboard().setText(a))
         row.addWidget(copy_btn)
         layout.addLayout(row)
 
     layout.addStretch()
     return tab
+
 
 # ── Actions ──────────────────────────────────────────────────

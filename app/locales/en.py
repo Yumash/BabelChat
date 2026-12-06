@@ -66,7 +66,6 @@ STRINGS: dict[str, str] = {
     "wizard.ready.own_lang": "Your language:",
     "wizard.ready.target_lang": "Translate to:",
     "wizard.ready.not_configured": "(not configured)",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.title": "BabelChat Settings",
     "settings.tab.general": "General",
@@ -85,7 +84,6 @@ STRINGS: dict[str, str] = {
     "settings.privacy.clear_cache_hint": "The cache keeps the original message text for seven days.",
     "settings.privacy.clear_cache_unavailable": "The cache can only be cleared while translation is running",
     "settings.privacy.cleared": "Removed {n} entries",
-
     # ── provider ────────────────────────────────────────────────────
     "provider.gigachat.note": "Free for individuals: 1M tokens a year, no card — a Sber ID is enough, and it works from Russia without a VPN.",
     "provider.gigachat.client_id": "Client ID",
@@ -100,13 +98,10 @@ STRINGS: dict[str, str] = {
     "provider.microsoft.note": "Free tier: 2M characters a month, no card required — but you need an Azure account.",
     "provider.microsoft.key": "Microsoft Translator API key",
     "provider.microsoft.region": "Azure region",
-
     # ── addon ───────────────────────────────────────────────────────
     "addon.install_failed": "✗ Could not copy the addon: {detail}. Check that WoW is closed and the folder is writable.",
-
     # ── about ───────────────────────────────────────────────────────
     "about.donate_card": "Support with a card (SBP, Visa, Mastercard)",
-
     # ── provider ────────────────────────────────────────────────────
     "provider.guide": "Step-by-step guide",
     "provider.get_key": "Get key",
@@ -114,10 +109,8 @@ STRINGS: dict[str, str] = {
     "provider.mymemory.email_hint": "raises the daily allowance to 50,000 words",
     "provider.microsoft.portal": "Azure portal",
     "provider.microsoft.region_hint": "e.g. westeurope",
-
     # ── wizard ──────────────────────────────────────────────────────
     "wizard.api.explain": "These keys are only for full-sentence translation — the in-game dictionary already works for free without any of them. Fill in whichever provider you have; if you have none, continue and set one up later from Settings.",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.api.reveal": "Show key",
     "settings.api.preferred": "Preferred translator:",
@@ -185,11 +178,9 @@ STRINGS: dict[str, str] = {
     "settings.hk_group": "Hotkeys",
     "settings.hk.toggle_translate": "Toggle translate:",
     "settings.hk.toggle_translate_hint": "Show/hide translations in the overlay",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.clipboard.empty": "Nothing to translate on the clipboard",
     "overlay.clipboard.done": "Translation copied to the clipboard",
-
     # ── settings ────────────────────────────────────────────────────
     "settings.hk.clipboard": "Clipboard translate:",
     "settings.hk.clipboard_hint": "Translate clipboard text and copy result back",
@@ -198,7 +189,6 @@ STRINGS: dict[str, str] = {
     "settings.hk.clear": "Clear",
     "settings.hk.press_keys": "Press keys...",
     "settings.hk.none": "(none)",
-
     # ── tray ────────────────────────────────────────────────────────
     "tray.hide_overlay": "Hide Overlay",
     "tray.show_overlay": "Show Overlay",
@@ -208,7 +198,6 @@ STRINGS: dict[str, str] = {
     "tray.settings": "Settings",
     "tray.about": "About",
     "tray.quit": "Quit",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.settings": "⚙ Settings",
     "overlay.opacity": "Opacity:",
@@ -242,20 +231,18 @@ STRINGS: dict[str, str] = {
     "overlay.reply.translating": "Translating...",
     "overlay.reply.error": "Translation error",
     "overlay.reply.input_hint": "Type message... (Enter to translate)",
-
     # ── about ───────────────────────────────────────────────────────
     "about.title": "About BabelChat",
     "about.subtitle": "Real-time WoW chat translator",
     "about.developer": "Developer:",
     "about.license": "License: MIT",
-    "about.glossary_credit": "Term glossary: <a href=\"https://www.curseforge.com/wow/addons/wow-translator\" style=\"color: #FFD200;\">WoW Translator</a> by Pirson",
+    "about.glossary_credit": 'Term glossary: <a href="https://www.curseforge.com/wow/addons/wow-translator" style="color: #FFD200;">WoW Translator</a> by Pirson',
     "about.close": "Close",
     "about.donate": "Support the project",
     "about.donate_dictionary": "WoW Term Dictionary — Pirson",
     "about.donate_dictionary_desc": "In-game translation idea and dictionary of 314 terms in 14 languages",
     "about.donate_app": "Companion App — Andrey Yumashev",
     "about.donate_app_desc": "Overlay, DeepL translation, memory reader, streaming",
-
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.session_start": "new session",
     # ── error ────────────────────────────────────────────────────
@@ -263,7 +250,8 @@ STRINGS: dict[str, str] = {
     "error.cert_missing": "No certificate at that path. Leave the field empty — the root it needs ships with the app.",
     "error.cert_not_pem": "That is not a PEM file. It has to be text beginning with BEGIN CERTIFICATE. Easier to leave the field empty — the root is bundled.",
     "error.cert_unreadable": "The certificate file cannot be read — check its permissions. Leave the field empty if unsure; the root is bundled.",
-    "error.tls_untrusted": "The connection is not trusted. Usually this means the certificate field points at the wrong file — leave it empty, the root it needs is bundled.",    "settings.api.optional": " — optional",
+    "error.tls_untrusted": "The connection is not trusted. Usually this means the certificate field points at the wrong file — leave it empty, the root it needs is bundled.",
+    "settings.api.optional": " — optional",
     "error.credential_shape": "The server could not read the credentials. Usually that means the whole authorization key — the long string ending in == — went into the Client Secret field. It needs the two separate values instead: Client ID and Client Secret, both shaped like 01234567-89ab-cdef-0123-456789abcdef.",
     "error.scope_rejected": "The key works, but the project is on the wrong tier: the app asks for individual access (GIGACHAT_API_PERS) and this project does not have it. Create a GigaChat API project with the individual access type.",
     "error.credential_missing": "Fill in both fields: Client ID and Client Secret. Both are shown on the project page in Sber Studio.",
@@ -290,11 +278,11 @@ STRINGS: dict[str, str] = {
     "wizard.source.test_empty": "Nothing readable in that area. Is the chat visible and not covered by another window?",
     "wizard.source.test_fail": "Could not read the screen: {e}",
     "wizard.source.method": "Screen capture: {method}",
-    "wizard.source.tips": "Keep the chat area clear of the BabelChat overlay, and turn off chat fading in WoW so lines stay on screen.",
+    "wizard.source.tips": "Keep the chat area clear of the BabelChat overlay, and turn off chat fading in WoW so lines stay on screen. WoW must run in Windowed or Windowed (Fullscreen) mode: exclusive fullscreen is captured as a black screen.",
     "wizard.source.no_engine": "No text recognition engine is installed. Install one with: pip install rapidocr onnxruntime",
     "wizard.summary.source_ocr": "Chat source: screen (OCR)",
     "wizard.summary.source_memory": "Chat source: game memory",
-    "wizard.summary.area": "Chat area: {state}",
+    "wizard.summary.area": "{state}",
     "region.hint": "Drag a box around your WoW chat window. Esc cancels.",
     "settings.capture_group": "Chat source",
     "settings.capture.interval": "Check the screen every (seconds)",
