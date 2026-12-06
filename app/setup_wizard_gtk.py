@@ -106,8 +106,12 @@ class _WizardWindow(Gtk.ApplicationWindow):
         self._pages = []
 
         for builder in (
-            self._page_welcome, self._page_source, self._page_api,
-            self._page_wow, self._page_langs, self._page_ready,
+            self._page_welcome,
+            self._page_source,
+            self._page_api,
+            self._page_wow,
+            self._page_langs,
+            self._page_ready,
         ):
             page = builder()
             self._pages.append(page)
@@ -191,9 +195,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
         names = tr("wizard.steps").split("|")
         name = names[self._index] if self._index < len(names) else ""
         step = tr("wizard.step_of", current=position + 1, total=len(active), name=name)
-        self._step_lbl.set_markup(
-            f'<span foreground="#888">{GLib.markup_escape_text(step)}</span>'
-        )
+        self._step_lbl.set_markup(f'<span foreground="#888">{GLib.markup_escape_text(step)}</span>')
         if last:
             self._refresh_summary()
 
@@ -238,10 +240,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
     def _page_welcome(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.append(self._title(tr("wizard.welcome.title")))
-        box.append(
-            self._body(tr("wizard.welcome.desc"))
-
-        )
+        box.append(self._body(tr("wizard.welcome.desc")))
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         row.append(self._body(tr("wizard.welcome.ui_lang")))
         # Source the selection from tr (what's actually on screen right now),
@@ -273,10 +272,15 @@ class _WizardWindow(Gtk.ApplicationWindow):
 
         box.append(
             CaptureSourceWidget(
-                self, self._source, self._region, self._portal_token,
+                self,
+                self._source,
+                self._region,
+                self._portal_token,
                 # The language page comes later but is already built.
                 script_for_test=lambda: script_for_language(self._dd_code(self._own_lang)),
-                on_source=source_changed, on_region=region_changed, on_token=token_changed,
+                on_source=source_changed,
+                on_region=region_changed,
+                on_token=token_changed,
             )
         )
         return box
@@ -284,9 +288,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
     def _page_api(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         box.append(self._title(tr("wizard.api.title")))
-        box.append(
-            self._body(tr("wizard.api.explain"))
-        )
+        box.append(self._body(tr("wizard.api.explain")))
 
         def key_row(label: str, value: str, validate_cb, secret: bool = True) -> tuple[Gtk.Entry, Gtk.Button]:
             r = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -345,9 +347,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
     def _page_wow(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         box.append(self._title(tr("wizard.wow.title")))
-        box.append(
-            self._body(tr("wizard.wow.explain"))
-        )
+        box.append(self._body(tr("wizard.wow.explain")))
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._wow_entry = Gtk.Entry()
         self._wow_entry.set_text(self._config.wow_path or "")
@@ -389,20 +389,19 @@ class _WizardWindow(Gtk.ApplicationWindow):
         return {key: entry.get_text().strip() for key, entry in self._provider_entries[provider_id].items()}
 
     def _refresh_summary(self) -> None:
-        rows = [
-            f"{GLib.markup_escape_text(spec.display_name)}: "
-            f"<b>{'set' if spec.is_configured(self._entered(spec.id)) else 'not set'}</b>"
-            for spec in all_providers()
-        ]
+        configured = [spec.display_name for spec in all_providers() if spec.is_configured(self._entered(spec.id))]
+        translation = GLib.markup_escape_text(", ".join(configured) or tr("wizard.ready.not_configured"))
+        rows = [f"<b>{tr('wizard.ready.translation')}</b> {translation}"]
         if self._source == "ocr":
             state = tr("wizard.source.area_set" if self._region else "wizard.source.area_none")
             rows.append(GLib.markup_escape_text(tr("wizard.summary.source_ocr")))
             rows.append(GLib.markup_escape_text(tr("wizard.summary.area", state=state)))
         else:
             rows.append(GLib.markup_escape_text(tr("wizard.summary.source_memory")))
-            rows.append(f"WoW path: <b>{GLib.markup_escape_text(self._wow_entry.get_text().strip() or 'not set')}</b>")
-        rows.append(f"Own language: <b>{self._dd_code(self._own_lang)}</b>")
-        rows.append(f"Target language: <b>{self._dd_code(self._target_lang)}</b>")
+            path = self._wow_entry.get_text().strip() or tr("wizard.ready.not_configured")
+            rows.append(f"<b>{tr('wizard.ready.wow_path')}</b> {GLib.markup_escape_text(path)}")
+        for label, code in (("wizard.ready.own_lang", self._own_lang), ("wizard.ready.target_lang", self._target_lang)):
+            rows.append(f"<b>{tr(label)}</b> {self._dd_code(code)}")
         self._summary.set_markup("\n".join(rows))
 
     # ── API validation (off-thread) ───────────────────────────────────────
@@ -441,7 +440,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
                 extra = f" — {msg}" if msg and msg != "valid" else ""
                 self._api_status.set_markup(
                     f'<span foreground="#66cc66">✓ {GLib.markup_escape_text(name)}: '
-                    f'{tr("settings.api.valid")}{GLib.markup_escape_text(extra)}</span>'
+                    f"{tr('settings.api.valid')}{GLib.markup_escape_text(extra)}</span>"
                 )
             else:
                 nice = {"auth_failed": tr("settings.api.invalid"), "no_key": tr("settings.api.no_key")}.get(msg, msg)
@@ -459,9 +458,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
             self._wow_entry.set_text(path)
             self._wow_status.set_markup(f'<span foreground="#66cc66">{tr("wizard.wow.found")}</span>')
         else:
-            self._wow_status.set_markup(
-                f'<span foreground="#cc6666">{tr("wizard.wow.not_found")}</span>'
-            )
+            self._wow_status.set_markup(f'<span foreground="#cc6666">{tr("wizard.wow.not_found")}</span>')
 
     def _browse(self, _btn: Gtk.Button) -> None:
         dialog = Gtk.FileDialog(title=tr("wizard.wow.browse_title"))

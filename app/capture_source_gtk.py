@@ -18,8 +18,9 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
+from app.capture_method import capture_method  # noqa: E402
 from app.i18n import tr  # noqa: E402
-from app.ocr_capture import OcrRegion, describe_backend  # noqa: E402
+from app.ocr_capture import OcrRegion  # noqa: E402
 from app.ocr_engine import SCRIPTS  # noqa: E402
 from app.ocr_engine import is_available as ocr_engine_available  # noqa: E402
 from app.ocr_reader import OcrSettings, read_region_report  # noqa: E402
@@ -113,7 +114,7 @@ class CaptureSourceWidget(Gtk.Box):
         self._result_lbl.set_selectable(True)
         panel.append(self._area_lbl)
         panel.append(self._result_lbl)
-        panel.append(_body(tr("wizard.source.method", method=describe_backend())))
+        panel.append(_body(tr("wizard.source.method", method=capture_method())))
         panel.append(_body(tr("wizard.source.tips")))
 
         self._script_dd: Gtk.DropDown | None = None

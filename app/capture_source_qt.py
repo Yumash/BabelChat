@@ -8,6 +8,7 @@ machine will use, and two places must not disagree about that.
 
 from __future__ import annotations
 
+import math
 import threading
 
 from PyQt6.QtCore import pyqtSignal
@@ -18,16 +19,29 @@ from PyQt6.QtWidgets import (
     QLabel,
     QPushButton,
     QRadioButton,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
+from app.capture_method import capture_method
 from app.i18n import tr
-from app.ocr_capture import OcrRegion, describe_backend
+from app.ocr_capture import OcrRegion
 from app.ocr_engine import SCRIPTS
 from app.ocr_engine import is_available as ocr_engine_available
 from app.ocr_reader import OcrSettings, read_region_report
 from app.ocr_report import format_report
+
+# The test report is read line by line, and a label gave it one line. A box of
+# its own shows a five-line report whole; a longer one scrolls inside the box.
+_REPORT_MIN_HEIGHT = 96
+_REPORT_MAX_HEIGHT = 170
+_REPORT_PADDING = 4
+_REPORT_BORDER = 1
+_REPORT_STYLE = (
+    f"QTextEdit {{ background: #111; color: #ccc; border: {_REPORT_BORDER}px solid #444; "
+    f"font-size: 11px; padding: {_REPORT_PADDING}px; }}"
+)
 
 
 def _note(text: str, indent: int = 0, error: bool = False) -> QLabel:
@@ -36,6 +50,28 @@ def _note(text: str, indent: int = 0, error: bool = False) -> QLabel:
     colour = "#FF6B6B" if error else "#999"
     label.setStyleSheet(f"color: {colour}; font-size: 11px; margin-left: {indent}px;")
     return label
+
+
+class _ReportBox(QTextEdit):
+    """The Test button's report: plain text, read-only, as tall as the report inside it.
+
+    A box that took every pixel the layout spared stood 170px tall while empty
+    and pushed the rest of the page below the fold. This one takes the height
+    of its text, within bounds, and stays out of the way until there is a report.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("")
+        self.setReadOnly(True)
+        self.setStyleSheet(_REPORT_STYLE)
+        self.setFixedHeight(_REPORT_MIN_HEIGHT)
+        self.setVisible(False)
+
+    def show_report(self, text: str) -> None:
+        self.setPlainText(text)
+        self.setVisible(bool(text))
+        needed = math.ceil(self.document().size().height()) + 2 * (_REPORT_PADDING + _REPORT_BORDER)
+        self.setFixedHeight(min(_REPORT_MAX_HEIGHT, max(_REPORT_MIN_HEIGHT, needed)))
 
 
 class CaptureSourceWidget(QWidget):
@@ -86,11 +122,10 @@ class CaptureSourceWidget(QWidget):
 
         self._area_label = QLabel(tr("wizard.source.area_set" if region else "wizard.source.area_none"))
         self._area_label.setWordWrap(True)
-        self._result_label = QLabel("")
-        self._result_label.setWordWrap(True)
+        self._result_box = _ReportBox()
         panel.addWidget(self._area_label)
-        panel.addWidget(self._result_label)
-        panel.addWidget(_note(tr("wizard.source.method", method=describe_backend())))
+        panel.addWidget(self._result_box)
+        panel.addWidget(_note(tr("wizard.source.method", method=capture_method())))
         panel.addWidget(_note(tr("wizard.source.tips")))
 
         self._script_combo: QComboBox | None = None
@@ -175,17 +210,19 @@ class CaptureSourceWidget(QWidget):
         self._pick_btn.setText(tr("wizard.source.repick"))
         self._test_btn.setEnabled(True)
         self._area_label.setText(tr("wizard.source.area_set"))
-        self._result_label.setText("")
+        self._result_box.show_report("")
         self.region_changed.emit(region)
 
     def _on_test(self) -> None:
         if self._region is None:
             return
         settings = OcrSettings(
-            region=self._region, script=self._script_for_test(), restore_token=self._portal_token,
+            region=self._region,
+            script=self._script_for_test(),
+            restore_token=self._portal_token,
         )
         self._test_btn.setEnabled(False)
-        self._result_label.setText(tr("wizard.source.testing"))
+        self._result_box.show_report(tr("wizard.source.testing"))
 
         def worker() -> None:
             try:
@@ -198,4 +235,4 @@ class CaptureSourceWidget(QWidget):
 
     def _show_test_result(self, text: str) -> None:
         self._test_btn.setEnabled(True)
-        self._result_label.setText(text)
+        self._result_box.show_report(text)
