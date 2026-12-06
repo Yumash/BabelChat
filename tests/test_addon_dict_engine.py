@@ -191,13 +191,27 @@ def test_a_term_at_either_end_of_the_line_is_marked_whole():
 # ── the colour the message already had ───────────────────────────────────────
 
 
-def test_a_mark_gives_back_the_colour_that_was_open_around_it():
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (
+            "|cffFFFF00 ty and more",
+            "|cffFFFF00 " + TINT.format(key="ty", term="ty") + "|cffFFFF00 and more",
+        ),
+        (
+            "|cnRED_FONT_COLOR:warn ty now",
+            "|cnRED_FONT_COLOR:warn " + TINT.format(key="ty", term="ty") + "|cnRED_FONT_COLOR: now",
+        ),
+    ],
+)
+def test_the_colour_that_was_open_around_a_mark_is_given_back(message, expected):
     """The mark closes with |r. Without putting the enclosing code back, every
     coloured message — a yell, a channel name — went grey after its first
-    marked word."""
-    text, _ = gloss(build({"ty": "спасибо"}), "|cffFFFF00 ty and more")
+    marked word. |cffRRGGBB and the open-ended |cnNAME: are both read; the
+    latter ends at its colon, not at the next control character."""
+    text, _ = gloss(build({"ty": "спасибо"}), message)
 
-    assert text == "|cffFFFF00 " + TINT.format(key="ty", term="ty") + "|cffFFFF00 and more"
+    assert text == expected
 
 
 def test_two_open_colours_are_given_back_in_order():
@@ -214,15 +228,6 @@ def test_a_closed_colour_is_not_given_back():
     text, _ = gloss(build({"ty": "спасибо"}), message)
 
     assert text == "|cffFFFF00a|r " + TINT.format(key="ty", term="ty")
-
-
-def test_a_named_colour_code_is_given_back_around_a_mark():
-    """|cnNAME: has no fixed length, and ends at its colon: read to the next
-    control character instead, and a line that never closes the colour gets the
-    rest of itself written back after the mark."""
-    text, _ = gloss(build({"ty": "спасибо"}), "|cnRED_FONT_COLOR:warn ty now")
-
-    assert text == "|cnRED_FONT_COLOR:warn " + TINT.format(key="ty", term="ty") + "|cnRED_FONT_COLOR: now"
 
 
 # ── how many terms one line marks ────────────────────────────────────────────
@@ -266,12 +271,19 @@ def test_the_link_resolves_to_the_translation():
     assert meaning.cell == "Чернокнижник"
 
 
-def test_an_alternatives_list_is_kept_whole_for_the_tooltip():
-    """Cut at the first "/", "Инвайт/пригласи" lost half of what the data says.
-    A tooltip has room for both."""
-    meaning = build({"inv": "Инвайт/пригласи"}).addon_table.LookupTerm("inv")
+@pytest.mark.parametrize(
+    ("dictionary", "key", "expected"),
+    [
+        # Cut at the first "/", "Инвайт/пригласи" lost half of what the data says.
+        ({"inv": "Инвайт/пригласи"}, "inv", "Инвайт/пригласи"),
+        # The lookup folds case in Cyrillic too: "Спс" finds the key "спс".
+        ({"спс": "thanks"}, "Спс", "thanks"),
+    ],
+)
+def test_the_lookup_gives_the_whole_cell_whatever_the_case(dictionary, key, expected):
+    meaning = build(dictionary).addon_table.LookupTerm(key)
 
-    assert meaning.cell == "Инвайт/пригласи"
+    assert meaning.cell == expected
 
 
 def test_the_english_spells_an_abbreviation_out_for_the_tooltip():
@@ -302,14 +314,6 @@ def test_a_term_the_dictionary_no_longer_has_resolves_to_nothing():
     assert build({"lock": "Warlock"}).addon_table.LookupTerm("paladin") is None
 
 
-def test_a_term_accented_differently_is_resolved_the_same_way():
-    """The lookup folds case in Cyrillic too, so "Спс" written with a capital
-    finds the key "спс"."""
-    meaning = build({"спс": "thanks"}).addon_table.LookupTerm("Спс")
-
-    assert meaning.cell == "thanks"
-
-
 def test_the_entries_follow_the_order_of_the_message():
     """They followed the order of the dictionary's hash traversal, so the gloss
     read in a different order from the sentence above it."""
@@ -328,6 +332,10 @@ def test_the_entries_follow_the_order_of_the_message():
         ("ez", "I need to freeze the boss"),
         ("on it", "money on itself"),
         ("gg", "the logging is broken"),
+        # Lua patterns are byte-based and %w is ASCII-only, so a naive boundary
+        # check treats every Cyrillic byte as a separator.
+        ("да", "надо подождать"),
+        ("да", "«надо» подождать"),
     ],
 )
 def test_a_term_inside_a_longer_word_is_not_matched(term, message):
@@ -337,29 +345,21 @@ def test_a_term_inside_a_longer_word_is_not_matched(term, message):
     assert text == message
 
 
-def test_a_term_next_to_punctuation_is_still_marked():
-    text, changed = gloss(build({"ty": "спасибо"}), "ty, that was great")
+@pytest.mark.parametrize(
+    ("dictionary", "message", "expected"),
+    [
+        ({"ty": "спасибо"}, "ty, that was great", [("ty", "ty")]),  # punctuation beside the term
+        ({"raid finder": "поиск рейда"}, "queue for raid finder now", [("raid finder", "raid finder")]),
+    ],
+)
+def test_a_term_is_marked_whole_beside_punctuation_and_as_a_phrase(dictionary, message, expected):
+    text, changed = gloss(build(dictionary), message)
 
     assert changed is True
-    assert marks(text) == [("ty", "ty")]
-
-
-def test_a_cyrillic_term_is_not_matched_inside_a_longer_cyrillic_word():
-    """Lua patterns are byte-based and %w is ASCII-only, so a naive boundary
-    check treats every Cyrillic byte as a separator."""
-    _text, changed = gloss(build({"да": "yes"}), "надо подождать")
-
-    assert changed is False
+    assert marks(text) == expected
 
 
 # ── multi-word phrases ───────────────────────────────────────────────────────
-
-
-def test_a_phrase_is_marked_as_a_whole():
-    text, changed = gloss(build({"raid finder": "поиск рейда"}), "queue for raid finder now")
-
-    assert changed is True
-    assert marks(text) == [("raid finder", "raid finder")]
 
 
 def test_the_longer_phrase_wins_at_the_same_position():
@@ -399,25 +399,21 @@ def test_a_named_colour_code_does_not_swallow_the_rest_of_the_line():
     assert changed is True, "a term after a named colour block must still be marked"
 
 
-def test_a_message_that_is_only_a_link_is_returned_untouched():
-    link = "|cffa335ee|Hitem:1::::::::90:62|h[Ring]|h|r"
-
-    text, changed = gloss(build({"ring": "кольцо"}), link)
-
-    assert changed is False
-    assert text == link
-
-
-# ── nothing to say ───────────────────────────────────────────────────────────
-
-
-def test_a_message_with_no_matches_comes_back_byte_for_byte():
-    message = "nothing here matches anything"
-
-    text, changed = gloss(build({"ty": "спасибо"}), message)
+@pytest.mark.parametrize(
+    ("dictionary", "message"),
+    [
+        ({"ring": "кольцо"}, "|cffa335ee|Hitem:1::::::::90:62|h[Ring]|h|r"),  # a message that is only a link
+        ({"ty": "спасибо"}, "nothing here matches anything"),  # a message with no match
+    ],
+)
+def test_an_unmarked_line_comes_back_byte_for_byte(dictionary, message):
+    text, changed = gloss(build(dictionary), message)
 
     assert changed is False
     assert text == message
+
+
+# ── nothing to say ───────────────────────────────────────────────────────────
 
 
 def test_a_non_string_does_not_raise():
@@ -522,13 +518,6 @@ def test_the_whole_cyrillic_alphabet_folds(word):
     assert marks(text) == [(word.lower(), word)]
 
 
-def test_punctuation_does_not_make_a_term_match_inside_a_word():
-    """Trimming must not go so far that boundaries stop being checked."""
-    _text, changed = gloss(build({"да": "yes"}), "«надо» подождать")
-
-    assert changed is False
-
-
 def test_a_phrase_wrapped_in_punctuation_is_not_downgraded_to_its_first_word():
     """Phrases were looked up on the raw token, so "«raid finder»" missed the
     phrase and fell through to the single word — glossing "raid", which is a
@@ -555,18 +544,18 @@ def test_a_zone_name_is_marked_and_resolves_from_the_babble_table():
     assert h.addon_table.LookupTerm("elwynn forest").cell == "Элвиннский лес"
 
 
-def test_a_babble_entry_that_translates_to_itself_is_not_shown():
-    """A partially localised table returns English for the entries nobody got
-    to, and "Elwynn Forest = Elwynn Forest" is noise."""
-    _text, changed = gloss(build({}, babble={"Stormwind City": "Stormwind City"}), "heading to Stormwind City")
-
-    assert changed is False
-
-
-def test_a_very_short_babble_entry_is_not_indexed():
-    """Two- and three-letter zone names collide with ordinary words far more
-    often than they help."""
-    _text, changed = gloss(build({}, babble={"Orb": "Сфера"}), "grab the Orb")
+@pytest.mark.parametrize(
+    ("zones", "message"),
+    [
+        # A partially localised table returns English for the entries nobody
+        # got to, and "Elwynn Forest = Elwynn Forest" is noise.
+        ({"Stormwind City": "Stormwind City"}, "heading to Stormwind City"),
+        # Two- and three-letter zone names collide with ordinary words.
+        ({"Orb": "Сфера"}, "grab the Orb"),
+    ],
+)
+def test_a_babble_entry_that_would_be_noise_is_not_indexed(zones, message):
+    _text, changed = gloss(build({}, babble=zones), message)
 
     assert changed is False
 

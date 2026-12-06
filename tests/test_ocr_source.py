@@ -673,24 +673,22 @@ def test_the_same_line_twice_inside_the_short_window_is_shown_once(tmp_path) -> 
     assert len(shown) == 1
 
 
-def test_the_memory_source_keeps_its_long_window(tmp_path) -> None:
-    """A stale copy of the Lua buffer delivers old lines again minutes later;
-    that is what the 60 seconds were raised for, and they stay."""
-    pipeline, shown = _shown_pipeline(tmp_path, "memory")
+@pytest.mark.parametrize(
+    ("source", "calls"),
+    [
+        # A stale copy of the Lua buffer delivers old lines again minutes later;
+        # that is what the 60 seconds were raised for, and they stay.
+        ("memory", ["_on_new_line", "_on_new_line"]),
+        # The file stands in for the screen: a line it flushes that the screen
+        # already delivered must not come twice.
+        ("ocr", ["_on_screen_line", "_on_new_line"]),
+    ],
+)
+def test_a_line_delivered_twice_is_shown_once(tmp_path, source, calls) -> None:
+    pipeline, shown = _shown_pipeline(tmp_path, source)
 
-    pipeline._on_new_line(_raid_line("inv plz"))
-    pipeline._on_new_line(_raid_line("inv plz"))
-
-    assert len(shown) == 1
-
-
-def test_the_chat_log_does_not_repeat_what_the_screen_already_showed(tmp_path) -> None:
-    """The file stands in for the screen while the screen has a problem. A line
-    it flushes that the screen has already delivered must not come twice."""
-    pipeline, shown = _shown_pipeline(tmp_path, "ocr")
-
-    pipeline._on_screen_line(_raid_line("inv plz"))
-    pipeline._on_new_line(_raid_line("inv plz"))
+    for call in calls:
+        getattr(pipeline, call)(_raid_line("inv plz"))
 
     assert len(shown) == 1
 
