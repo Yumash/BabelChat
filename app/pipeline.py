@@ -1,4 +1,4 @@
-"""Translation pipeline: watcher -> parser -> detector -> cache -> translator -> output."""
+"""Translation pipeline: watcher -> parser -> filters -> translation stage -> output."""
 
 from __future__ import annotations
 
@@ -11,24 +11,18 @@ from pathlib import Path
 from lingua import Language
 
 from app.cache import DEFAULT_DB_PATH, TranslationCache
-from app.dedup import DeduplicationBuffer
+from app.dedup import SCREEN_REPEAT_WINDOW, DeduplicationBuffer
 from app.detector import ChatLanguageDetector
-from app.glossary import expand_wow_terms
-from app.parser import Channel, ChatMessage, parse_line
-from app.phrasebook import lookup as phrasebook_lookup
-from app.phrasebook import lookup_abbreviation as phrasebook_abbrev
-from app.slang import expand_slang
-from app.text_utils import (
-    clean_message_text,
-    restore_tokens,
-    strip_for_translation,
-)
-from app.translator import TranslationResult, TranslatorService
+from app.parser import Channel, parse_line
+from app.text_utils import clean_message_text
+from app.translation_stage import TranslatedMessage, run_translation
+from app.translator import TranslatorService
 from app.watcher import ChatLogWatcher
 
 # Memory reader is optional — requires pymem and admin privileges
 try:
     from app.memory_reader import MemoryChatWatcher
+
     HAS_MEMORY_READER = True
 except ImportError:
     HAS_MEMORY_READER = False
@@ -37,53 +31,6 @@ logger = logging.getLogger(__name__)
 
 # Max characters to show in log preview messages
 _LOG_PREVIEW = 60
-
-# Context string sent to DeepL for domain-aware translation
-_DEEPL_CONTEXT = "World of Warcraft multiplayer game raid group chat"
-
-# Lingua Language -> DeepL language code mapping
-_LINGUA_TO_DEEPL: dict[Language, str] = {
-    Language.ENGLISH: "EN",
-    Language.RUSSIAN: "RU",
-    Language.GERMAN: "DE",
-    Language.FRENCH: "FR",
-    Language.SPANISH: "ES",
-    Language.ITALIAN: "IT",
-    Language.PORTUGUESE: "PT",
-    Language.POLISH: "PL",
-    Language.DUTCH: "NL",
-    Language.SWEDISH: "SV",
-    Language.DANISH: "DA",
-    Language.FINNISH: "FI",
-    Language.CZECH: "CS",
-    Language.ROMANIAN: "RO",
-    Language.HUNGARIAN: "HU",
-    Language.BULGARIAN: "BG",
-    Language.GREEK: "EL",
-    Language.TURKISH: "TR",
-    Language.UKRAINIAN: "UK",
-    Language.JAPANESE: "JA",
-    Language.KOREAN: "KO",
-    Language.CHINESE: "ZH",
-    Language.ESTONIAN: "ET",
-    Language.LATVIAN: "LV",
-    Language.LITHUANIAN: "LT",
-    Language.SLOVENE: "SL",
-    Language.SLOVAK: "SK",
-    Language.INDONESIAN: "ID",
-    Language.BOKMAL: "NB",
-}
-
-
-@dataclass
-class TranslatedMessage:
-    """A chat message with its translation."""
-
-    original: ChatMessage
-    translation: TranslationResult | None
-    source_lang: str = ""
-    msg_id: int = 0       # unique ID for streaming updates
-    is_update: bool = False  # True when this replaces a previous msg_id
 
 
 @dataclass
@@ -97,12 +44,21 @@ class PipelineConfig:
     target_lang: str = "EN"
     own_language: Language = Language.ENGLISH
     own_character: str = ""
-    enabled_channels: set[Channel] = field(default_factory=lambda: {
-        Channel.SAY, Channel.YELL, Channel.PARTY, Channel.PARTY_LEADER,
-        Channel.RAID, Channel.RAID_LEADER, Channel.GUILD,
-        Channel.WHISPER_FROM, Channel.WHISPER_TO,
-        Channel.INSTANCE, Channel.INSTANCE_LEADER,
-    })
+    enabled_channels: set[Channel] = field(
+        default_factory=lambda: {
+            Channel.SAY,
+            Channel.YELL,
+            Channel.PARTY,
+            Channel.PARTY_LEADER,
+            Channel.RAID,
+            Channel.RAID_LEADER,
+            Channel.GUILD,
+            Channel.WHISPER_FROM,
+            Channel.WHISPER_TO,
+            Channel.INSTANCE,
+            Channel.INSTANCE_LEADER,
+        }
+    )
     skip_own_messages: bool = True
     translation_enabled: bool = True
     db_path: str = field(default_factory=lambda: DEFAULT_DB_PATH)
@@ -142,8 +98,11 @@ class TranslationPipeline:
         self._watcher = ChatLogWatcher(config.chatlog_path, self._on_new_line)
 
         # Deduplication: track recent (author, text) to avoid double-delivery
-        # when both memory reader and file watcher deliver the same message
+        # when two sources deliver the same message, late. The screen source
+        # reports a line once however long it stays on screen, so there the long
+        # window only swallowed real repeats; it gets a short one.
         self._dedup = DeduplicationBuffer()
+        self._dedup_screen = DeduplicationBuffer(ttl=SCREEN_REPEAT_WINDOW)
 
         # Streaming: monotonic message ID for progressive rendering
         # itertools.count is thread-safe in CPython (atomic C-level next())
@@ -156,9 +115,28 @@ class TranslationPipeline:
         self._memory_watcher = None
         self._ocr_watcher = None
         self._started = False
+        # Identifies the sources built last. A line from any other source is
+        # from one that has been replaced; see `_from_current_source`.
+        self._source_token: object | None = None
         self._build_source(config)
 
     # ── chat source ───────────────────────────────────────────────────────
+
+    def _from_current_source(self, token: object, handler: Callable[..., None]) -> Callable[..., None]:
+        """`handler`, taking calls only while `token` names the sources now in use.
+
+        Stopping a source waits a few seconds for its thread and no longer: a
+        screen read that is loading the recognition model takes longer than that.
+        The thread left behind finishes its read and hands over what it found.
+        Without this gate that line would arrive from a source that has already
+        been replaced, next to the same line from the new one.
+        """
+
+        def guarded(*args: object, **kwargs: object) -> None:
+            if token is self._source_token:
+                handler(*args, **kwargs)
+
+        return guarded
 
     @staticmethod
     def _ocr_settings(config: PipelineConfig):
@@ -179,23 +157,53 @@ class TranslationPipeline:
         message twice, and the screen source in particular must be a choice, not
         something that quietly runs alongside reading the game.
         """
+        token = object()
+        self._source_token = token
+        on_new_line = self._from_current_source(token, self._on_new_line)
         if config.capture_source == "ocr":
             try:
                 from app.ocr_reader import OcrChatWatcher
 
                 self._ocr_watcher = OcrChatWatcher(
-                    self._on_new_line,
+                    self._from_current_source(token, self._on_screen_line),
                     self._ocr_settings(config),
                     on_token=config.ocr_on_token,
-                    on_history=self._on_ocr_history,
+                    on_history=self._from_current_source(token, self._on_ocr_history),
+                    on_problem=self._from_current_source(token, self._on_ocr_problem),
                 )
                 logger.info("Screen capture (OCR) selected as the chat source")
             except ImportError as exc:
                 logger.warning("OCR source unavailable (%s); falling back to the chat log file", exc)
             return
         if config.use_memory_reader and HAS_MEMORY_READER:
-            self._memory_watcher = MemoryChatWatcher(self._on_new_line)
+            self._memory_watcher = MemoryChatWatcher(on_new_line)
             logger.info("Memory reader available, will try real-time mode")
+
+    # Problems under which the screen source cannot deliver anything for as
+    # long as they last. The other two it reports (a black picture, text that is
+    # not chat) are about the area being wrong, and the file cannot put that right.
+    _SCREEN_CANNOT_READ = frozenset({"ocr_no_region", "ocr_no_engine", "ocr_capture"})
+
+    def _on_ocr_problem(self, problem: str) -> None:
+        """The screen source said what is wrong with it. Called from its thread.
+
+        While it cannot read at all, the chat log file stands in, so the chat
+        does not go quiet for as long as the problem lasts: a player who has
+        not chosen the chat area yet, or whose first read needs a model that
+        has not downloaded, still sees messages. The source keeps reporting
+        its problem the whole time. The moment it can read again the file is
+        stopped, because two sources delivering is every message twice.
+        """
+        if not self._started:
+            return
+        wanted = problem in self._SCREEN_CANNOT_READ
+        if wanted == self._watcher.is_running:
+            return
+        if wanted:
+            logger.warning("Screen capture cannot read (%s); the chat log file stands in until it can", problem)
+            self._watcher.start()
+        else:
+            self._watcher.stop()
 
     @staticmethod
     def _channel_allowed(config: PipelineConfig, channel: Channel) -> bool:
@@ -231,13 +239,21 @@ class TranslationPipeline:
         if clear:
             self._memory_watcher = None
             self._ocr_watcher = None
+            # Whatever a thread still winding down hands over is not wanted.
+            self._source_token = None
 
     def _switch_source(self, config: PipelineConfig) -> None:
-        """Settings changed the source: swap it without restarting the app."""
+        """Settings changed the source: swap it without restarting the app.
+
+        Everything that was delivering stops first, the log file included. The
+        file may have been standing in for the source being replaced, and left
+        running it delivers every message a second time, next to the new source.
+        """
         self._stop_source()
+        self._watcher.stop()
         self._build_source(config)
         if self._started:
-            self._start_source()
+            self._start_sources()
 
     def _start_source(self) -> bool:
         """Start whichever source exists. False means fall back to the file watcher."""
@@ -330,8 +346,17 @@ class TranslationPipeline:
         for minutes, then flushes a huge batch that bypasses dedup TTL).
         """
         self._started = True
-        # A live source (screen or memory) first; the file watcher only as the
-        # fallback when neither is available.
+        self._start_sources()
+
+    def _start_sources(self) -> None:
+        """Run the live source, or the log file when there is none that runs.
+
+        The same rule at start-up and after a change of source: a live source
+        (screen or memory) first, and the file watcher only as the fallback when
+        none is available or none can start. Running both causes duplicate
+        messages (WoW buffers chatlog writes for minutes, then flushes a huge
+        batch that bypasses dedup TTL).
+        """
         if self._start_source():
             return
         self._watcher.start()
@@ -355,17 +380,22 @@ class TranslationPipeline:
         self._cache.close()
         logger.info("Pipeline stopped")
 
+    def _on_screen_line(self, line: str, **kwargs: object) -> None:
+        """A line read off the screen, judged for repeats by the short window."""
+        self._on_new_line(line, from_screen=True, **kwargs)
+
     def _on_new_line(
-        self, line: str, *,
+        self,
+        line: str,
+        *,
         dict_translated: bool = False,
+        from_screen: bool = False,
         **_kwargs: object,
     ) -> None:
-        """Process a new line from the chat log or memory reader.
+        """Process a new line from the chat log, the memory reader or the screen.
 
-        Args:
-            line: WoW chat log format line.
-            dict_translated: If True, the addon's dictionary already translated
-                this message inline in chat.
+        `dict_translated` means the addon's dictionary already translated this
+        message inline in chat; `from_screen` picks the short repeat window.
         """
         # Length, not content: this runs before parsing and therefore before
         # the channel filter, so quoting the line here would put a whisper in
@@ -382,10 +412,15 @@ class TranslationPipeline:
         # even when update_config() replaces self._config from another thread.
         cfg = self._config
 
-        # Deduplicate: both memory reader and file watcher may deliver same message
-        if self._dedup.is_duplicate((msg.author, msg.text)):
+        # Deduplicate: two sources may deliver the same message, late
+        recent = self._dedup_screen if from_screen else self._dedup
+        if recent.is_duplicate((msg.author, msg.text)):
             logger.debug("Duplicate message from %s, skipping", msg.author)
             return
+        if from_screen:
+            # Also kept for the long window: the chat log file must not deliver
+            # the same line again while it stands in for the screen.
+            self._dedup.is_duplicate((msg.author, msg.text))
 
         # Filter by channel
         if not self._channel_allowed(cfg, msg.channel):
@@ -407,7 +442,10 @@ class TranslationPipeline:
         # got other people's whispers written to their log file.
         logger.debug(
             "Parsed: [%s] %s: %s (dict=%s)",
-            msg.channel.value, msg.author, msg.text[:_LOG_PREVIEW], dict_translated,
+            msg.channel.value,
+            msg.author,
+            msg.text[:_LOG_PREVIEW],
+            dict_translated,
         )
 
         # NPC filter: NPC names contain spaces (e.g. "High King Anduin"),
@@ -420,11 +458,7 @@ class TranslationPipeline:
         own_char = cfg.own_character
         if not own_char and self._memory_watcher:
             own_char = self._memory_watcher.player_name
-        if (
-            cfg.skip_own_messages
-            and own_char
-            and msg.author == own_char
-        ):
+        if cfg.skip_own_messages and own_char and msg.author == own_char:
             logger.debug("Skip own message (no translate): %s", msg.text[:_LOG_PREVIEW])
             self._on_message(TranslatedMessage(original=msg, translation=None))
             return
@@ -434,9 +468,8 @@ class TranslationPipeline:
             self._on_message(TranslatedMessage(original=msg, translation=None))
             return
 
-        # Dictionary-translated by addon — ignore addon dict, use DeepL instead.
-        # Addon dict adds inline translations like "speed(Скорость)" which are
-        # redundant when companion app does full DeepL translation.
+        # The addon's own dictionary gloss is not a translation: the line goes
+        # to the translator like any other.
         if dict_translated:
             logger.debug("Dict message ignored, translating instead: %s", msg.text[:_LOG_PREVIEW])
 
@@ -445,131 +478,14 @@ class TranslationPipeline:
         if not cleaned_text.strip():
             return
 
-        target_lang = cfg.target_lang
-
-        # Check abbreviations before language detection (catches short gg/ty/bb
-        # that would fail MIN_TEXT_LENGTH in the detector)
-        abbrev_hit = phrasebook_abbrev(cleaned_text, target_lang)
-        if abbrev_hit is not None:
-            result = TranslationResult(
-                original=cleaned_text, translated=abbrev_hit,
-                source_lang="", target_lang=target_lang,
-                success=True,
-            )
-            self._on_message(TranslatedMessage(
-                original=msg, translation=result,
-            ))
-            return
-
-        # Detect language
-        detected = self._detector.detect(cleaned_text)
-        if detected is None:
-            # Own language or skip-phrase — emit without translation
-            logger.debug("Skip (own lang / skip-phrase): %r", cleaned_text[:_LOG_PREVIEW])
-            self._on_message(TranslatedMessage(original=msg, translation=None))
-            return
-
-        # UNKNOWN = lingua couldn't determine, let DeepL auto-detect
-        if detected == ChatLanguageDetector.UNKNOWN:
-            source_lang = ""
-            logger.debug("Translating (auto-detect)→%s: %r", target_lang, cleaned_text[:_LOG_PREVIEW])
-        else:
-            source_lang = _LINGUA_TO_DEEPL.get(detected, "")
-            if not source_lang:
-                # Lingua detected a language not in DeepL map — let DeepL
-                # auto-detect instead of skipping.
-                logger.debug(
-                    "Translating (auto-detect, lingua=%s)→%s: %r",
-                    detected, target_lang, cleaned_text[:_LOG_PREVIEW],
-                )
-            else:
-                logger.debug(
-                    "Translating %s→%s: %r",
-                    source_lang, target_lang, cleaned_text[:_LOG_PREVIEW],
-                )
-
-        # Check phrasebook (instant, no API call)
-        phrasebook_hit = phrasebook_lookup(cleaned_text, source_lang, target_lang)
-        if phrasebook_hit is not None:
-            result = TranslationResult(
-                original=cleaned_text, translated=phrasebook_hit,
-                source_lang=source_lang, target_lang=target_lang,
-                success=True,
-            )
-            self._on_message(TranslatedMessage(
-                original=msg, translation=result, source_lang=source_lang,
-            ))
-            return
-
-        # Check cache
-        cached = self._cache.get(cleaned_text, source_lang, target_lang)
-        if cached is not None:
-            result = TranslationResult(
-                original=cleaned_text, translated=cached,
-                source_lang=source_lang, target_lang=target_lang,
-                success=True,
-            )
-            self._on_message(TranslatedMessage(
-                original=msg, translation=result, source_lang=source_lang,
-            ))
-            return
-
-        # Strip URLs, WoW markers before translation
-        text_to_translate, replacements = strip_for_translation(cleaned_text)
-
-        # Expand gaming slang to plain English so DeepL can understand
-        expanded = expand_slang(text_to_translate)
-        if expanded != text_to_translate:
-            logger.debug("Slang expanded: %r → %r", text_to_translate[:_LOG_PREVIEW], expanded[:_LOG_PREVIEW])
-            text_to_translate = expanded
-
-        # Expand WoW-specific terms (context-gated: 2+ gaming terms required)
-        wow_expanded = expand_wow_terms(text_to_translate)
-        if wow_expanded != text_to_translate:
-            logger.debug("WoW terms expanded: %r → %r", text_to_translate[:_LOG_PREVIEW], wow_expanded[:_LOG_PREVIEW])
-            text_to_translate = wow_expanded
-
         # --- STREAMING: emit original immediately, then update with translation ---
-        msg_id = next(self._msg_id_counter)
-        self._on_message(TranslatedMessage(
-            original=msg, translation=None,
-            source_lang=source_lang, msg_id=msg_id,
-        ))
-
-        # Translate via API (this blocks — called from watchdog thread)
-        src_display = source_lang or "auto"
-        # Provider name, not "DeepL": the chain has four backends now.
-        logger.debug("Translating %s→%s: %r", src_display, target_lang, text_to_translate[:_LOG_PREVIEW])
-        result = self._translator.translate(
-            text_to_translate, target_lang=target_lang,
-            source_lang=source_lang or None,
-            context=_DEEPL_CONTEXT,
-        )
-        translated_preview = result.translated[:_LOG_PREVIEW] if result.translated else ""
-        logger.debug("Result from %s: success=%s, translated=%r", result.backend, result.success, translated_preview)
-
-        # If DeepL auto-detected own language, skip (e.g. "zerg" detected as RU)
-        own_deepl = _LINGUA_TO_DEEPL.get(cfg.own_language, "")
-        if result.success and not source_lang and result.source_lang == own_deepl:
-            logger.debug("Translator detected own lang (%s), skipping: %r", own_deepl, cleaned_text[:_LOG_PREVIEW])
-            return  # original already emitted above
-
-        # Restore preserved tokens in translated text
-        if result.success and replacements:
-            restored = restore_tokens(result.translated, replacements)
-            result = TranslationResult(
-                original=cleaned_text, translated=restored,
-                source_lang=result.source_lang, target_lang=result.target_lang,
-                success=True,
-            )
-
-        # Cache successful translations (use DeepL-detected source if auto)
-        if result.success:
-            cache_src = source_lang or result.source_lang
-            self._cache.put(cleaned_text, cache_src, target_lang, result.translated)
-
-        # --- STREAMING: emit translation update ---
-        self._on_message(TranslatedMessage(
-            original=msg, translation=result, source_lang=source_lang,
-            msg_id=msg_id, is_update=True,
-        ))
+        for message in run_translation(
+            msg,
+            cleaned_text,
+            config=cfg,
+            detector=self._detector,
+            cache=self._cache,
+            translator=self._translator,
+            msg_id=next(self._msg_id_counter),
+        ):
+            self._on_message(message)

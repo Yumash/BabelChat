@@ -47,8 +47,18 @@ class ChatLogWatcher:
                 result.append(stripped)
         return result
 
+    @property
+    def is_running(self) -> bool:
+        """Whether the polling thread is alive."""
+        return self._thread is not None and self._thread.is_alive()
+
     def start(self) -> None:
-        """Start polling the chat log file."""
+        """Start polling the chat log file. Calling it again changes nothing.
+
+        Two polling threads would read the same lines and deliver each twice.
+        """
+        if self.is_running:
+            return
         self._seek_to_end()
         self._stop_event.clear()
         self._thread = threading.Thread(target=self._poll_loop, daemon=True)
@@ -56,10 +66,12 @@ class ChatLogWatcher:
         logger.info("Watching (poll) %s", self._file_path)
 
     def stop(self) -> None:
-        """Stop polling."""
+        """Stop polling. Safe to call when it was never started."""
         self._stop_event.set()
-        if self._thread:
-            self._thread.join(timeout=5)
+        if self._thread is None:
+            return
+        self._thread.join(timeout=5)
+        self._thread = None
         logger.info("Stopped watching")
 
     def _seek_to_end(self) -> None:

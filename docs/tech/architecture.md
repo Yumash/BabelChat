@@ -39,7 +39,8 @@ WoW Process                          Companion App (Python, no elevation)
    for it, not by searching. See [memory-reader.md](memory-reader.md): a Lua
    string is reallocated somewhere new on every rebuild, so searching costs a
    sweep of the heap per rebuild, which is 48% of one core, measured.
-5. Parser extracts messages, dedup filters duplicates (60s TTL, monotonic clock)
+5. Parser extracts messages, dedup filters duplicates (60s TTL — 3s for the
+   screen source, monotonic clock)
 6. Language detector (lingua-py, offline) identifies source language
 7. Translation stages (abbreviations → phrasebook → cache → slang expansion → WoW terms → provider chain)
 8. **Streaming**: original message emitted immediately, translation update follows when the provider responds

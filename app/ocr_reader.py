@@ -53,6 +53,9 @@ _GRID_ROWS = 24
 # is invisible to a screen grab, and silence would look like "no chat".
 _BLACK_FRAMES_BEFORE_WARNING = 5
 
+#: How long to wait before trying again to start a capture or an engine.
+_RETRY_SECONDS = 5.0
+
 #: Recognition passes in a row that read several lines and found no chat message
 #: among them before saying so. A user who pointed the box at the wrong thing, or
 #: whose chat does not show a channel or a speaker, would otherwise see nothing
@@ -76,6 +79,21 @@ class OcrSettings:
     interval: float = 1.0
     engine: str = "auto"
     restore_token: str = ""
+
+
+def _pause_after_read(interval: float, took: float) -> float:
+    """How long to wait after a read that took `took` seconds.
+
+    The interval is a promise to the player — "check the screen every N
+    seconds" — about when the next read STARTS. Waiting a further `interval`
+    after a read that already took most of one made the period twice what the
+    setting says, and doubling the read's own length made it three times.
+
+    The read still never fills its whole period: a slow machine keeps a pause of
+    at least half the read, so recognising takes up to two thirds of the time
+    and the core gets the rest.
+    """
+    return max(0.05, interval - took, took * 0.5)
 
 
 def _signature(frame: np.ndarray) -> np.ndarray:
@@ -109,6 +127,7 @@ class OcrChatWatcher:
         settings: OcrSettings | None = None,
         on_token: Callable[[str], None] | None = None,
         on_history: Callable[[list[str]], None] | None = None,
+        on_problem: Callable[[str], None] | None = None,
     ) -> None:
         self._on_new_line = on_new_line
         self._settings = settings or OcrSettings()
@@ -117,6 +136,10 @@ class OcrChatWatcher:
         # began, so the overlay can show what the user can see instead of looking
         # empty until somebody speaks. They are not translated.
         self._on_history = on_history
+        # Called from the reading thread with the name of the current problem each
+        # time it changes, "" once none is left. The pipeline uses it to let the
+        # chat log file stand in while the screen source cannot read at all.
+        self._on_problem = on_problem
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
@@ -174,6 +197,7 @@ class OcrChatWatcher:
         if name != self._problem:
             self._problem = name
             logger.warning("OCR source: %s", name)
+            self._report_problem()
 
     def _clear_problem(self, name: str) -> None:
         """Clear `name` if it is the current problem. Each problem is lifted by its
@@ -181,6 +205,20 @@ class OcrChatWatcher:
         """
         if self._problem == name:
             self._problem = ""
+            self._report_problem()
+
+    def _report_problem(self) -> None:
+        """Tell the owner what is wrong now, unless this reader is on its way out.
+
+        A reader that has been stopped or replaced must not reach out: the
+        pipeline it reported to may already be running another source.
+        """
+        if self._on_problem is None or self._stop.is_set():
+            return
+        try:
+            self._on_problem(self._problem)
+        except Exception:  # noqa: BLE001
+            logger.exception("reporting an OCR problem failed")
 
     def _send_history(self, differ: ChatDiffer) -> None:
         if self._on_history is None:
@@ -235,24 +273,30 @@ class OcrChatWatcher:
                         capture = create_capture(settings.restore_token, self._on_token)
                         capture.start()
                         self._clear_problem("ocr_capture")
-                    except CaptureUnavailable as exc:
-                        logger.warning("OCR capture unavailable: %s", exc)
+                    except Exception as exc:  # noqa: BLE001 - a lost display must not kill the thread
+                        # Not only CaptureUnavailable: the Wayland portal raises
+                        # GLib.Error from inside start(), and letting one of
+                        # those out ended the thread, and the source with it.
+                        logger.warning("OCR capture unavailable (%s: %s)", type(exc).__name__, exc)
+                        logger.debug("capture start failed", exc_info=True)
                         self._attached = False
                         self._set_problem("ocr_capture")
                         capture = None
-                        pause(5.0)
+                        pause(_RETRY_SECONDS)
                         continue
 
                 if engine is None or getattr(engine, "script", None) != settings.script:
                     try:
                         engine = create_engine(settings.script, settings.engine)
                         self._clear_problem("ocr_no_engine")
-                    except OcrUnavailable as exc:
-                        logger.warning("OCR engine unavailable: %s", exc)
+                    except Exception as exc:  # noqa: BLE001 - see the capture above
+                        # A model that fails to load raises its runtime's own error.
+                        logger.warning("OCR engine unavailable (%s: %s)", type(exc).__name__, exc)
+                        logger.debug("engine start failed", exc_info=True)
                         self._attached = False
                         self._set_problem("ocr_no_engine")
                         engine = None
-                        pause(5.0)
+                        pause(_RETRY_SECONDS)
                         continue
                     differ.reset()
 
@@ -307,7 +351,8 @@ class OcrChatWatcher:
                     first_read_logged = True
                     logger.info(
                         "OCR source: first read, %d lines, %d recognised as chat",
-                        len(lines), sum(1 for e in entries if e.msg is not None),
+                        len(lines),
+                        sum(1 for e in entries if e.msg is not None),
                     )
 
                 # Several lines of text and none of them chat: say so, rather than
@@ -336,7 +381,7 @@ class OcrChatWatcher:
                             logger.exception("pipeline rejected an OCR line")
 
                 took = time.monotonic() - started
-                pause(max(settings.interval, took * 2.0))
+                pause(_pause_after_read(settings.interval, took))
         finally:
             if capture is not None:
                 try:

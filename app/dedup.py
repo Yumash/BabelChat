@@ -7,6 +7,11 @@ from collections import OrderedDict
 _DEDUP_TTL = 60.0  # seconds
 _DEDUP_MAX_SIZE = 10000  # safety cap to prevent unbounded growth
 
+#: The repeat window of the screen source, whose reader reports a line once
+#: however long it stays on screen. There the long window only ever swallowed
+#: real messages — the same player typing the same thing twice in a minute.
+SCREEN_REPEAT_WINDOW = 3.0
+
 
 class DeduplicationBuffer:
     """Thread-safe dedup buffer with TTL eviction."""
