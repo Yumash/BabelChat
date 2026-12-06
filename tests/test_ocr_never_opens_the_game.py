@@ -23,6 +23,7 @@ APP = Path(__file__).resolve().parent.parent / "app"
 # Every module that is part of reading chat off the screen.
 SCREEN_MODULES = (
     "ocr_parse.py",
+    "ocr_vocabulary.py",
     "ocr_engine.py",
     "ocr_capture.py",
     "ocr_reader.py",

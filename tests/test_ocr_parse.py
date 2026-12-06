@@ -64,7 +64,7 @@ def test_ocr_reading_the_colon_as_a_semicolon_still_parses() -> None:
         "",
         "You receive loot: [Thunderfury, Blessed Blade]",
         "Thrall has come online.",
-        "A word: this is not a whisper",          # "A" is only a lead when bracketed
+        "A word: this is not a whisper",  # "A" is only a lead when bracketed
         "High King Anduin says: For the Alliance",  # NPC names have spaces
         "just some text with no structure",
     ],
@@ -73,27 +73,32 @@ def test_lines_that_are_not_player_chat_are_not_messages(line: str) -> None:
     assert classify_line(line) is None
 
 
-def test_unclassified_visible_chat_text_is_preserved_for_the_pipeline() -> None:
-    """OCR reads the configured chat frame, so unknown formatting must not drop text."""
+def test_text_that_is_not_chat_stays_in_the_frame_without_becoming_a_message() -> None:
+    """Text is rendered in the chat frame for reasons other than chat: loot, quest
+    and other system lines in a language the hint list does not know, or a format
+    the reader cannot read. None of it may go for translation as a Custom message
+    from an unknown author, and all of it must stay in the frame, because the next
+    frame is compared against it."""
     frame = frame_from_lines(["A message in an unfamiliar client format"])
     assert len(frame) == 1
-    assert frame[0].msg is not None
-    assert frame[0].msg.token == "CHANNEL:0:OCR"
-    assert frame[0].msg.author == "Unknown"
-    assert frame[0].msg.text == "A message in an unfamiliar client format"
-    parsed = parse_line(frame[0].msg.to_log_line() or "")
-    assert parsed is not None
-    assert parsed.channel == Channel.CUSTOM
-    assert parsed.text == "A message in an unfamiliar client format"
+    assert frame[0].msg is None
+    assert frame[0].text == "A message in an unfamiliar client format"
+    assert frame[0].key == normalise_key("A message in an unfamiliar client format")
 
 
-def test_unclassified_lines_are_emitted_by_the_frame_differ() -> None:
+def test_text_that_is_not_chat_is_not_delivered_by_the_frame_differ() -> None:
     differ = ChatDiffer()
     first = frame_from_lines(["first visible line"])
     second = frame_from_lines(["first visible line", "second visible line"])
     assert differ.update(first) == []  # initial frame is the history baseline
-    new_messages = differ.update(second)
-    assert [message.text for message in new_messages] == ["second visible line"]
+    assert differ.update(second) == []
+
+
+def test_a_chat_line_after_text_that_is_not_chat_is_delivered_on_its_own() -> None:
+    differ = ChatDiffer()
+    differ.update(frame_from_lines(["Mount up!", "12 gold"]))
+    new_messages = differ.update(frame_from_lines(["12 gold", "[Party] Jaina: pull in 5"]))
+    assert [(m.token, m.author, m.text) for m in new_messages] == [("PARTY", "Jaina", "pull in 5")]
 
 
 def test_the_overlays_own_rows_are_never_read_back_as_chat() -> None:
@@ -124,10 +129,10 @@ def test_public_channels_land_where_the_addon_path_would_put_them(line: str, exp
 @pytest.mark.parametrize(
     ("line", "expected"),
     [
-        ("[Ġuild] Bob: gg", Channel.GUILD),                         # a stray mark on a Latin letter
-        ("[Gulld] Bob: gg", Channel.GUILD),                         # l read for i
-        ("[Pa rty] Bob: gg", Channel.PARTY),                        # a space OCR put inside the word
-        ("[Pxxty] Bob: gg", Channel.CUSTOM),                        # too far gone to guess at
+        ("[Ġuild] Bob: gg", Channel.GUILD),  # a stray mark on a Latin letter
+        ("[Gulld] Bob: gg", Channel.GUILD),  # l read for i
+        ("[Pa rty] Bob: gg", Channel.PARTY),  # a space OCR put inside the word
+        ("[Pxxty] Bob: gg", Channel.CUSTOM),  # too far gone to guess at
         ("[2. Trode - Orgrimmar] Bob: WTS", Channel.TRADE),
         ("[2. Genaral - Durotar] Bob: hi", Channel.GENERAL),
     ],
@@ -153,7 +158,7 @@ def test_a_player_made_channel_is_custom_even_when_named_like_a_builtin(name: st
 
 
 def test_cyrillic_is_not_damaged_by_the_diacritic_cleanup() -> None:
-    """"й" is a base letter plus a mark; stripping marks naively would change the word."""
+    """ "й" is a base letter plus a mark; stripping marks naively would change the word."""
     msg = classify_line("[1. Общий - Дуротар] Вася: привет")
     assert msg is not None
     parsed = parse_line(msg.to_log_line() or "")
@@ -209,11 +214,13 @@ def test_no_boxes_no_lines() -> None:
 
 
 def test_a_wrapped_message_is_one_entry() -> None:
-    frame = frame_from_lines([
-        "[Guild] Thrall: this is a long message that the chat frame",
-        "had to wrap onto a second line",
-        "[Guild] Jaina: short",
-    ])
+    frame = frame_from_lines(
+        [
+            "[Guild] Thrall: this is a long message that the chat frame",
+            "had to wrap onto a second line",
+            "[Guild] Jaina: short",
+        ]
+    )
     assert len(frame) == 2
     assert frame[0].msg is not None
     assert frame[0].msg.text == "this is a long message that the chat frame had to wrap onto a second line"
@@ -221,10 +228,12 @@ def test_a_wrapped_message_is_one_entry() -> None:
 
 
 def test_a_system_line_is_not_glued_onto_the_message_above_it() -> None:
-    frame = frame_from_lines([
-        "[Guild] Thrall: gz",
-        "You receive loot: [Thunderfury]",
-    ])
+    frame = frame_from_lines(
+        [
+            "[Guild] Thrall: gz",
+            "You receive loot: [Thunderfury]",
+        ]
+    )
     assert len(frame) == 2
     assert frame[0].msg is not None and frame[0].msg.text == "gz"
     assert frame[1].msg is None
@@ -233,7 +242,11 @@ def test_a_system_line_is_not_glued_onto_the_message_above_it() -> None:
 # ── diffing ──────────────────────────────────────────────────────────────────
 
 _CHAT = [
-    "[Guild] A: one", "[Guild] B: two", "[Guild] C: three", "[Guild] D: four", "[Guild] E: five",
+    "[Guild] A: one",
+    "[Guild] B: two",
+    "[Guild] C: three",
+    "[Guild] D: four",
+    "[Guild] E: five",
 ]
 
 
@@ -333,7 +346,11 @@ def test_a_timestamp_does_not_change_a_lines_key() -> None:
 # everything else is pushed down. The differ finds out which by itself.
 
 _TOP = [
-    "[Guild] E: five", "[Guild] D: four", "[Guild] C: three", "[Guild] B: two", "[Guild] A: one",
+    "[Guild] E: five",
+    "[Guild] D: four",
+    "[Guild] C: three",
+    "[Guild] B: two",
+    "[Guild] A: one",
 ]  # newest first
 
 
@@ -354,7 +371,7 @@ def test_new_lines_from_the_top_are_delivered_oldest_first() -> None:
 
 def test_a_top_inserting_window_that_is_not_full_yet_grows() -> None:
     d = ChatDiffer()
-    d.update(_frame(_TOP[2:]))                       # three lines
+    d.update(_frame(_TOP[2:]))  # three lines
     assert [m.text for m in d.update(_frame(_TOP))] == ["four", "five"]
     assert d.direction == "top"
 

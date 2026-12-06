@@ -166,7 +166,8 @@ def test_history_is_not_sent_again_when_the_area_is_changed(run_watcher) -> None
 
 def test_a_watcher_with_no_history_callback_still_works(run_watcher) -> None:
     _watcher, delivered, shown, _engine = run_watcher(
-        [_BASE, _BASE, [*_BASE[1:], "[Guild] C: three"], [*_BASE[1:], "[Guild] C: three"]], history=False,
+        [_BASE, _BASE, [*_BASE[1:], "[Guild] C: three"], [*_BASE[1:], "[Guild] C: three"]],
+        history=False,
     )
     assert _wait(lambda: len(delivered) == 1)
     assert shown == []
@@ -184,6 +185,25 @@ def test_the_problem_clears_the_moment_chat_is_recognised(run_watcher) -> None:
     watcher, _delivered, _shown, engine = run_watcher([_NOT_CHAT] * 6 + [_BASE])
     assert _wait(lambda: watcher.problem == "ocr_unrecognised")
     assert _wait(lambda: engine.calls >= 8 and watcher.problem == "")
+
+
+_AFTER_CHAT = [*_BASE[1:], "You receive loot: [Thing]", "Mount up!", "[Guild] C: three"]
+
+
+def test_a_watcher_that_reads_only_chat_never_reports_the_text_as_unrecognised(run_watcher) -> None:
+    """The problem exists to say that the area is not on the chat. A reader that
+    delivers messages must not raise it, whatever else is on the screen."""
+    watcher, delivered, _shown, engine = run_watcher([_BASE] + [_AFTER_CHAT] * 6)
+    assert _wait(lambda: engine.calls >= 8 and len(delivered) == 1)
+    assert watcher.problem == ""
+    assert delivered[0].endswith("[Guild] C: three")
+
+
+def test_text_that_is_not_chat_is_not_delivered_when_chat_is_among_it(run_watcher) -> None:
+    watcher, delivered, _shown, engine = run_watcher([_BASE] + [_AFTER_CHAT] * 6)
+    assert _wait(lambda: engine.calls >= 8 and len(delivered) == 1)
+    assert [line.split("  ", 1)[1] for line in delivered] == ["[Guild] C: three"]
+    assert watcher.problem == ""
 
 
 def test_a_read_with_only_a_line_or_two_is_not_called_a_problem(run_watcher) -> None:
@@ -361,7 +381,10 @@ def test_a_first_short_message_in_a_quiet_chat_is_delivered(monkeypatch) -> None
     # The engine is only asked when the picture changed, so its answers are in
     # order of READS, not of captures: first the empty chat, then the message.
     watcher, delivered, engine = _run_on_pictures(
-        [quiet] * 8 + [spoken], [[], ["[Guild] Bob: gg"]], monkeypatch, seconds_before_forced_read=999,
+        [quiet] * 8 + [spoken],
+        [[], ["[Guild] Bob: gg"]],
+        monkeypatch,
+        seconds_before_forced_read=999,
     )
     try:
         assert _wait(lambda: len(delivered) == 1, timeout=5)
@@ -372,7 +395,10 @@ def test_a_first_short_message_in_a_quiet_chat_is_delivered(monkeypatch) -> None
 
 def test_a_still_picture_is_not_read_over_and_over(monkeypatch) -> None:
     watcher, _delivered, engine = _run_on_pictures(
-        [_picture(_FULL_CHAT)], [_FULL_CHAT], monkeypatch, seconds_before_forced_read=999,
+        [_picture(_FULL_CHAT)],
+        [_FULL_CHAT],
+        monkeypatch,
+        seconds_before_forced_read=999,
     )
     try:
         time.sleep(0.6)
@@ -385,7 +411,10 @@ def test_whatever_the_comparison_misses_is_caught_by_the_periodic_read(monkeypat
     """A picture that never changes at all, with text that does: the safety net."""
     still = _picture(_FULL_CHAT)
     watcher, delivered, _engine = _run_on_pictures(
-        [still], [[], [], [], ["[Guild] Bob: gg"]], monkeypatch, seconds_before_forced_read=0.1,
+        [still],
+        [[], [], [], ["[Guild] Bob: gg"]],
+        monkeypatch,
+        seconds_before_forced_read=0.1,
     )
     try:
         assert _wait(lambda: len(delivered) == 1, timeout=5)

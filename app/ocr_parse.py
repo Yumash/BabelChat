@@ -28,83 +28,17 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher, get_close_matches
 
 from app.addon_protocol import make_synthetic_log_line
+from app.ocr_vocabulary import (
+    GROUP_CHANNELS,
+    PUBLIC_CHANNELS,
+    SAY_VERBS,
+    WHISPER_FROM_VERBS,
+    WHISPER_TO_LEADS,
+    WHISPER_TO_LEADS_BRACKETED,
+)
 
 #: A recognised text box: (x0, y0, x1, y1, text, confidence).
 Box = tuple[float, float, float, float, str, float]
-
-# ── vocabulary ───────────────────────────────────────────────────────────────
-
-# Group channels by the name the client prints inside the brackets, lowercased.
-# Value is the addon event token make_synthetic_log_line() understands.
-_GROUP_CHANNELS: dict[str, str] = {}
-
-
-def _register(token: str, *names: str) -> None:
-    for name in names:
-        _GROUP_CHANNELS[name] = token
-
-
-_register("GUILD", "guild", "гильдия", "hermandad", "gilde", "guilde", "gilda")
-_register("OFFICER", "officer", "офицеры", "офицер", "oficial", "offizier", "officier", "ufficiale")
-_register("PARTY", "party", "группа", "grupo", "gruppe", "groupe", "gruppo")
-_register(
-    "PARTY_LEADER",
-    "party leader", "лидер группы", "líder de grupo", "lider de grupo",
-    "gruppenleiter", "chef de groupe", "capogruppo",
-)
-_register("RAID", "raid", "рейд", "banda", "schlachtzug", "incursione")
-_register(
-    "RAID_LEADER",
-    "raid leader", "лидер рейда", "líder de banda", "lider de banda",
-    "schlachtzugsleiter", "chef de raid", "capo incursione",
-)
-_register(
-    "RAID_WARNING",
-    "raid warning", "объявление рейду", "aviso de banda",
-    "schlachtzugswarnung", "avertissement de raid", "avviso incursione",
-)
-_register("INSTANCE_CHAT", "instance", "instance chat", "подземелье", "instancia", "instanz")
-_register(
-    "INSTANCE_CHAT_LEADER",
-    "instance leader", "лидер подземелья", "líder de instancia", "lider de instancia",
-    "instanzleiter", "chef d'instance",
-)
-_register("BATTLEGROUND", "battleground", "поле боя", "campo de batalla", "schlachtfeld", "champ de bataille")
-_register(
-    "BATTLEGROUND_LEADER",
-    "battleground leader", "лидер поля боя", "líder de campo de batalla", "schlachtfeldleiter",
-)
-
-# Built-in public channels by the name the client prints, lowercased:
-# name -> (canonical English name, WoW zoneChannelID or None when it has none we
-# know). Only these are ever classified as Trade/General/...; anything else
-# numbered is a channel a player made, whatever it happens to be called. That is
-# the same rule the addon path follows, and it is why "[5. TradeHub]" must not
-# end up in Trade.
-_PUBLIC_CHANNELS: dict[str, tuple[str, int | None]] = {}
-
-
-def _public(canonical: str, type_id: int | None, *names: str) -> None:
-    for name in names:
-        _PUBLIC_CHANNELS[name] = (canonical, type_id)
-
-
-_public("Trade", 2, "trade", "торговля", "handel", "commerce", "comercio", "commercio", "comércio")
-_public("Services", None, "services", "service", "услуги", "servicios", "servizi", "serviços", "dienste")
-_public(
-    "LookingForGroup", 26,
-    "lookingforgroup", "looking for group", "lfg", "поиск группы", "поиск спутников",
-    "buscar grupo", "recherche de groupe", "suche nach gruppe",
-)
-_public("General", 1, "general", "общий", "allgemein", "général", "generale", "geral")
-
-_WHISPER_FROM_VERBS = r"whispers|шепчет|susurra|flüstert|chuchote|sussurra|sussurrando"
-_WHISPER_TO_LEADS = r"To|Кому"
-_WHISPER_TO_LEADS_BRACKETED = r"A|An|À|Para|Per"
-_SAY_VERBS: dict[str, str] = {
-    "says": "SAY", "говорит": "SAY", "dice": "SAY", "sagt": "SAY", "dit": "SAY", "diz": "SAY",
-    "yells": "YELL", "кричит": "YELL", "grita": "YELL", "schreit": "YELL", "crie": "YELL", "grida": "YELL",
-}
 
 # An optional leading clock, as printed when the user turns chat timestamps on:
 # "[12:34]", "12:34:56", "[12:34 PM]".
@@ -118,23 +52,20 @@ _NAME_BRACKETED = r"\[?(?P<author>" + _NAME + r")(?:-(?P<realm>[^\s:;\[\]]+))?\]
 # OCR reads a colon as a semicolon often enough to be worth accepting.
 _COLON = r"\s*[:;]\s*"
 
-_RE_CHANNEL = re.compile(
-    r"^" + _CLOCK + r"\[(?P<chan>[^\]]+)\]\s*" + _NAME_BRACKETED + _COLON + r"(?P<text>\S.*)$"
-)
+_RE_CHANNEL = re.compile(r"^" + _CLOCK + r"\[(?P<chan>[^\]]+)\]\s*" + _NAME_BRACKETED + _COLON + r"(?P<text>\S.*)$")
 _RE_WHISPER_FROM = re.compile(
-    r"^" + _CLOCK + _NAME_BRACKETED + r"\s+(?:" + _WHISPER_FROM_VERBS + r")" + _COLON + r"(?P<text>\S.*)$",
+    r"^" + _CLOCK + _NAME_BRACKETED + r"\s+(?:" + WHISPER_FROM_VERBS + r")" + _COLON + r"(?P<text>\S.*)$",
     re.IGNORECASE,
 )
 _RE_WHISPER_TO = re.compile(
-    r"^" + _CLOCK + r"(?:" + _WHISPER_TO_LEADS + r")\s+" + _NAME_BRACKETED + _COLON + r"(?P<text>\S.*)$"
+    r"^" + _CLOCK + r"(?:" + WHISPER_TO_LEADS + r")\s+" + _NAME_BRACKETED + _COLON + r"(?P<text>\S.*)$"
 )
 _RE_WHISPER_TO_BRACKETED = re.compile(
-    r"^" + _CLOCK + r"(?:" + _WHISPER_TO_LEADS_BRACKETED + r")\s+"
-    r"\[(?P<author>" + _NAME + r")(?:-(?P<realm>[^\s:;\[\]]+))?\]"
-    + _COLON + r"(?P<text>\S.*)$"
+    r"^" + _CLOCK + r"(?:" + WHISPER_TO_LEADS_BRACKETED + r")\s+"
+    r"\[(?P<author>" + _NAME + r")(?:-(?P<realm>[^\s:;\[\]]+))?\]" + _COLON + r"(?P<text>\S.*)$"
 )
 _RE_SAY_YELL = re.compile(
-    r"^" + _CLOCK + _NAME_BRACKETED + r"\s+(?P<verb>" + "|".join(_SAY_VERBS) + r")" + _COLON + r"(?P<text>\S.*)$",
+    r"^" + _CLOCK + _NAME_BRACKETED + r"\s+(?P<verb>" + "|".join(SAY_VERBS) + r")" + _COLON + r"(?P<text>\S.*)$",
     re.IGNORECASE,
 )
 
@@ -157,11 +88,12 @@ _OWN_OVERLAY_MARK = "→"
 
 # ── data ─────────────────────────────────────────────────────────────────────
 
+
 @dataclass(frozen=True, slots=True)
 class ScreenMessage:
     """A chat message recovered from the screen."""
 
-    token: str   # addon-style event token, e.g. "GUILD" or "CHANNEL:2. Trade - City"
+    token: str  # addon-style event token, e.g. "GUILD" or "CHANNEL:2. Trade - City"
     author: str
     text: str
 
@@ -173,9 +105,9 @@ class ScreenMessage:
 class Entry:
     """One logical line of the chat frame: a message, or something else."""
 
-    text: str                    # the joined text as read
-    msg: ScreenMessage | None    # None for system lines, emotes, noise
-    key: str                     # normalised, for comparing frames
+    text: str  # the joined text as read
+    msg: ScreenMessage | None  # None for system lines, emotes, noise
+    key: str  # normalised, for comparing frames
 
 
 # ── classification ───────────────────────────────────────────────────────────
@@ -230,13 +162,13 @@ def _channel_token(raw_channel: str) -> str:
     base = bare.split(" - ")[0].strip().lower()
 
     if not numbered:
-        group = _closest(base, _GROUP_CHANNELS)
+        group = _closest(base, GROUP_CHANNELS)
         if group:
-            return _GROUP_CHANNELS[group]
+            return GROUP_CHANNELS[group]
 
-    public = _closest(base, _PUBLIC_CHANNELS)
+    public = _closest(base, PUBLIC_CHANNELS)
     if public:
-        canonical, type_id = _PUBLIC_CHANNELS[public]
+        canonical, type_id = PUBLIC_CHANNELS[public]
         return f"CHANNEL:{type_id}:{bare}" if type_id is not None else f"CHANNEL:{canonical}"
     return f"CHANNEL:0:{bare}"
 
@@ -263,7 +195,7 @@ def classify_line(line: str) -> ScreenMessage | None:
 
     m = _RE_SAY_YELL.match(line)
     if m:
-        return ScreenMessage(_SAY_VERBS[m["verb"].lower()], _who(m), m["text"].strip())
+        return ScreenMessage(SAY_VERBS[m["verb"].lower()], _who(m), m["text"].strip())
 
     m = _RE_WHISPER_TO.match(line) or _RE_WHISPER_TO_BRACKETED.match(line)
     if m:
@@ -277,6 +209,7 @@ def _starts_new_entry(line: str) -> bool:
 
 
 # ── boxes -> lines -> entries ────────────────────────────────────────────────
+
 
 def boxes_to_lines(boxes: list[Box], min_confidence: float = 0.35) -> list[str]:
     """Group recognised boxes into visual lines, top to bottom, left to right.
@@ -304,10 +237,7 @@ def boxes_to_lines(boxes: list[Box], min_confidence: float = 0.35) -> list[str]:
             rows.append([box])
             row_centre = centre
 
-    return [
-        " ".join(b[4].strip() for b in sorted(row, key=lambda b: b[0]))
-        for row in rows
-    ]
+    return [" ".join(b[4].strip() for b in sorted(row, key=lambda b: b[0])) for row in rows]
 
 
 def frame_from_lines(lines: list[str]) -> list[Entry]:
@@ -329,19 +259,18 @@ def frame_from_lines(lines: list[str]) -> list[Entry]:
     frame: list[Entry] = []
     for parts, _is_msg in entries:
         text = " ".join(parts)
-        message = classify_line(text)
-        if message is None and not _RE_NEW_ENTRY_HINT.match(text):
-            # The capture region is the in-game chat frame: text rendered there
-            # is already visible to the player. Do not discard it just because
-            # OCR could not recover the channel/author prefix. Preserve the full
-            # line as a Custom-channel message so it still reaches translation.
-            # Keep the existing exclusions for recognisable system notifications.
-            message = ScreenMessage("CHANNEL:0:OCR", "Unknown", text)
-        frame.append(Entry(text=text, msg=message, key=normalise_key(text)))
+        # A line that is neither a message nor a known system notification stays
+        # in the frame but is not a message: it anchors the comparison with the
+        # next frame and is listed in the test report as "not chat". Rendering in
+        # the chat frame does not make text chat. Turning it into a Custom
+        # message sent every loot, quest and combat line for translation, and
+        # left the reader no way to say that the area is not on the chat.
+        frame.append(Entry(text=text, msg=classify_line(text), key=normalise_key(text)))
     return frame
 
 
 # ── frame diffing ────────────────────────────────────────────────────────────
+
 
 def _similar(a: str, b: str, threshold: float) -> bool:
     if a == b:
@@ -433,7 +362,7 @@ class ChatDiffer:
     def _new_entries(self, frame: list[Entry]) -> list[Entry]:
         """The entries of `frame` that are new, oldest first."""
         counts: dict[str, int] = {}
-        for direction in ((self._direction,) if self._direction else ("bottom", "top")):
+        for direction in (self._direction,) if self._direction else ("bottom", "top"):
             found = self._new_count(frame, direction)
             if found is not None:
                 counts[direction] = found
@@ -479,7 +408,7 @@ class ChatDiffer:
         if count <= 0:
             return []
         if direction == "bottom":
-            return frame[len(frame) - count:]
+            return frame[len(frame) - count :]
         return frame[:count][::-1]  # newest is first on screen; deliver oldest first
 
     def _new_count(self, frame: list[Entry], direction: str) -> int | None:
@@ -501,7 +430,7 @@ class ChatDiffer:
             overlap = min(len(prev), len(frame) - pushed)
             if overlap <= 0:
                 break
-            if self._lines_match(prev[:overlap], frame[pushed:pushed + overlap]):
+            if self._lines_match(prev[:overlap], frame[pushed : pushed + overlap]):
                 return pushed
         return None
 
