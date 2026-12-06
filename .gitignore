@@ -10,6 +10,7 @@
 .rag/
 CLAUDE.md
 AGENTS.md
+QWEN.md
 .mcp.json
 
 # Virtual environments

@@ -12,7 +12,10 @@ call_budget: 20
 defect_of: readme-demo-video
 scope: null
 scope_exclude: null
-relevant_files: []
+relevant_files:
+  - README.md
+  - README_ru.md
+  - README_es.md
 scope_paths:
   - README.md
   - README_ru.md
