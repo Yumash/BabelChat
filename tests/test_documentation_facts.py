@@ -29,9 +29,32 @@ def read(name: str) -> str:
 #: local dev-tool files — so it does not exist on CI. The checks that read it
 #: are a safeguard for the machine where it is edited, and they skip with a
 #: reason rather than passing vacuously in the one place nobody is looking.
+#:
+#: TAUSIK writes the file as well: `update-claudemd` replaces the whole text
+#: with its template and the tail of the project ledger and signs the first
+#: line. That file states no test count, module count, addon version or dead-end
+#: list — those were facts of the hand-written one — so their checks run only
+#: where a hand-written file is found.
+GENERATED_MARK = "TAUSIK:GENERATED-SHA256:"
+
+
+def hand_written_claude_md() -> str | None:
+    """The text of CLAUDE.md where a person keeps it; None where it is absent
+    or TAUSIK generates it."""
+    path = ROOT / "CLAUDE.md"
+    if not path.is_file():
+        return None
+    body = path.read_text(encoding="utf-8")
+    return None if GENERATED_MARK in body.splitlines()[0] else body
+
+
 claude_md = pytest.mark.skipif(
     not (ROOT / "CLAUDE.md").is_file(),
     reason="CLAUDE.md is gitignored (local dev-tool file) and absent here",
+)
+hand_written = pytest.mark.skipif(
+    hand_written_claude_md() is None,
+    reason="CLAUDE.md is absent here, or TAUSIK generates it and states none of these facts",
 )
 
 
@@ -63,11 +86,12 @@ def declared_test_floor() -> int:
 
 def test_every_readme_states_the_test_count_ci_enforces():
     """Three files and CLAUDE.md all quote it, and they drifted apart: the
-    READMEs said 795 while the suite ran 998."""
+    READMEs said 795 while the suite ran 998. The count left the file when the
+    hand-written one went; only a person's file can bring it back."""
     floor = declared_test_floor()
 
     checked = [*READMES]
-    if (ROOT / "CLAUDE.md").is_file():
+    if hand_written_claude_md() is not None:
         checked.append("CLAUDE.md")
 
     for name in checked:
@@ -87,14 +111,21 @@ def test_claude_md_no_longer_carries_a_table_of_line_counts():
     """Twenty-one numbers, sixteen wrong. Nothing keeps them honest and nobody
     reads them for anything a `wc -l` would not answer better."""
     body = read("CLAUDE.md")
-    module_map = body[body.index("### Module Map") :]
-    module_map = module_map[: module_map.index("### ", 10)]
+
+    # A file with a module map is judged by that section. The generated one
+    # has no sections of its own to hide a table in, so the whole text is where
+    # the counts could come back.
+    if "### Module Map" in body:
+        module_map = body[body.index("### Module Map") :]
+        module_map = module_map[: module_map.index("### ", 10)]
+    else:
+        module_map = body
 
     numbers = re.findall(r"\|\s*(\d{2,4})\s*\|", module_map)
     assert numbers == [], f"the module map has gone back to quoting line counts: {numbers}"
 
 
-@claude_md
+@hand_written
 def test_the_module_count_is_right():
     """The one number in there that is worth stating, because it says how big
     the thing is."""
@@ -105,7 +136,7 @@ def test_the_module_count_is_right():
     assert int(claimed.group(1)) == actual, f"CLAUDE.md says {claimed.group(1)}, there are {actual}"
 
 
-@claude_md
+@hand_written
 def test_claude_md_states_the_version_the_addon_declares():
     body = read("CLAUDE.md")
 
@@ -168,7 +199,7 @@ def test_no_faq_still_says_the_reader_searches_memory(name):
         assert phrase not in body, f"{name} still describes the sweep as the mechanism"
 
 
-@claude_md
+@hand_written
 def test_claude_md_records_what_was_tried_and_failed():
     """The dead-ends list is the part of this file that saves the most time,
     and three of its entries were learned expensively in one session."""
