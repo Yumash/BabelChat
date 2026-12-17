@@ -8,6 +8,19 @@ ship under the same number.
 
 ---
 
+## [3.5.0-alpha.2] — 2026-12-17
+
+> **COMPLETELY UNTESTED.** Owner smoke only. Do not treat as a product release.
+> Branch `alpha-ocr`. Adds Windows Setup.exe on top of the OCR-only alpha.
+
+### Added
+
+- **Windows Setup.exe (Inno Setup, per-user).** `BabelChat-Setup.exe` installs the
+  companion under `%LOCALAPPDATA%\BabelChat` without UAC, adds Start Menu / optional
+  desktop shortcuts, and can copy the addon into `_retail_` and `_forever_` AddOns
+  when those folders are found (or browsed to). The portable `BabelChat.zip` remains
+  in the release.
+
 ## [3.5.0-alpha.1] — 2026-12-17
 
 > **COMPLETELY UNTESTED.** Owner smoke only. Do not treat as a product release.

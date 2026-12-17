@@ -227,6 +227,37 @@ def test_ocr_models_are_fetched_before_the_companion_is_packaged(workflow, job):
     assert "tools/fetch_ocr_models.py" in steps[fetch]["run"]
 
 
+def test_the_windows_setup_exe_is_built_after_the_companion(workflow):
+    """Players get BabelChat-Setup.exe from the release; it must be compiled from
+    the staged exe, not from a missing or stale tree."""
+    steps = workflow["jobs"]["build"]["steps"]
+    exe = _step_index(steps, "build .exe")
+    stage = _step_index(steps, "stage windows installer")
+    setup = _step_index(steps, "build windows setup")
+
+    assert exe >= 0, "Win release no longer builds BabelChat.exe"
+    assert stage >= 0, "nothing stages dist/installer for Inno Setup"
+    assert setup >= 0, "nothing compiles BabelChat-Setup.exe"
+    assert exe < stage < setup, "Setup is built before the exe it packages"
+    assert "BabelChat.iss" in steps[setup]["run"]
+    assert "BabelChat-Setup.exe" in steps[setup]["run"]
+
+
+def test_the_windows_setup_exe_is_in_the_release_artifacts(workflow):
+    upload = next(
+        s for s in workflow["jobs"]["build"]["steps"] if s.get("uses", "").startswith("actions/upload-artifact")
+    )
+    paths = upload["with"]["path"]
+    checksum = next(s for s in workflow["jobs"]["build"]["steps"] if "checksum" in (s.get("name") or "").lower())
+
+    assert "BabelChat-Setup.exe" in paths
+    assert "BabelChat-Setup.exe" in checksum["run"]
+
+    release = workflow["jobs"]["release"]["steps"]
+    gh_release = next(s for s in release if str(s.get("uses", "")).startswith("softprops/action-gh-release"))
+    assert "BabelChat-Setup.exe" in gh_release["with"]["files"]
+
+
 def test_publishing_the_addon_does_not_wait_on_the_linux_build(workflow):
     """The addon is platform-independent; making its upload wait on an AppImage
     means a Linux build failure blocks the addon release for everyone."""

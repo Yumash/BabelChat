@@ -132,9 +132,9 @@ If you used our previous addon (ChatTranslatorHelper, TWW era), BabelChat automa
 
 ### Windows — Quick Start
 
-1. Download `BabelChat.zip` from [Releases](https://github.com/Yumash/BabelChat/releases)
-2. Extract and run `BabelChat.exe`
-3. Follow the setup wizard (pick a translator, set the WoW path, install the addon). GigaChat is free for individuals and needs no card; you can also skip this and use the in-game dictionary alone.
+1. Download `BabelChat-Setup.exe` from [Releases](https://github.com/Yumash/BabelChat/releases) (preferred). It installs the companion under `%LOCALAPPDATA%\BabelChat` without admin rights and can copy the addon into Retail and Forever AddOns folders.
+2. Or download `BabelChat.zip`, extract, and run `BabelChat.exe` (portable).
+3. Follow the setup wizard (pick a translator; for screen/OCR select the chat area). GigaChat is free for individuals and needs no card; you can also skip this and use the in-game dictionary alone.
 4. Launch WoW, join a group — translations appear automatically
 
 ### Linux  — Quick Start

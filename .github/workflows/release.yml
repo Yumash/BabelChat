@@ -48,11 +48,31 @@ jobs:
         run: |
           Compress-Archive -Path addon\BabelChat -DestinationPath dist\BabelChat-Addon.zip
 
+      - name: Stage Windows installer inputs
+        run: |
+          New-Item -ItemType Directory -Force dist\installer\addon | Out-Null
+          Copy-Item dist\BabelChat.exe dist\installer\BabelChat.exe
+          Copy-Item -Recurse addon\BabelChat dist\installer\addon\BabelChat
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows Setup.exe
+        run: |
+          $ver = (Select-String -Path app\about_dialog.py -Pattern 'VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
+            "/DMyAppVersion=$ver" `
+            "/DStagingDir=$PWD\dist\installer" `
+            "/DOutputDir=$PWD\dist" `
+            packaging\windows\BabelChat.iss
+          Test-Path dist\BabelChat-Setup.exe | ForEach-Object { if (-not $_) { throw "BabelChat-Setup.exe was not produced" } }
+
       - name: Compute checksums
         run: |
           $h1 = (Get-FileHash dist\BabelChat.zip -Algorithm SHA256).Hash
           $h2 = (Get-FileHash dist\BabelChat-Addon.zip -Algorithm SHA256).Hash
-          "$h1  BabelChat.zip`n$h2  BabelChat-Addon.zip" | Out-File dist\checksums.txt -Encoding utf8
+          $h3 = (Get-FileHash dist\BabelChat-Setup.exe -Algorithm SHA256).Hash
+          "$h1  BabelChat.zip`n$h2  BabelChat-Addon.zip`n$h3  BabelChat-Setup.exe" | Out-File dist\checksums.txt -Encoding utf8
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
@@ -61,6 +81,7 @@ jobs:
           path: |
             dist/BabelChat.zip
             dist/BabelChat-Addon.zip
+            dist/BabelChat-Setup.exe
             dist/checksums.txt
 
   # ── Linux build: AppImage + deb + rpm ──────────────────────────────────────
@@ -210,6 +231,7 @@ jobs:
           files: |
             release/BabelChat.zip
             release/BabelChat-Addon.zip
+            release/BabelChat-Setup.exe
             release/checksums.txt
             release/*.AppImage
             release/*.deb
