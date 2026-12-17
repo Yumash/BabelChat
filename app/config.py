@@ -58,8 +58,9 @@ class AppConfig:
     wow_path: str = ""
     chatlog_path: str = ""
 
-    # Where chat comes from. "ocr" reads the chat area off the screen and never
-    # touches the game process; "memory" reads the addon's buffer out of it.
+    # Where chat comes from. Only "ocr" is a product path (decision #21): the
+    # companion reads the chat area off the screen and never opens the game.
+    # "memory" may still appear in old files and is forced to "ocr" on load.
     capture_source: str = "ocr"
     ocr_region: dict = field(default_factory=dict)  # see app.ocr_capture.OcrRegion
     ocr_interval: float = 1.0
@@ -205,7 +206,7 @@ def capture_fields(config: AppConfig, on_token=None) -> dict:
 
         script = script_for_language(config.own_language)
     return {
-        "capture_source": config.capture_source,
+        "capture_source": "ocr",
         "ocr_region": dict(config.ocr_region or {}),
         "ocr_interval": config.ocr_interval,
         "ocr_script": script,
@@ -288,8 +289,7 @@ _FILTER_KEYS = {"LookingForGroup": "lfg"}
 FILTER_TABS: tuple[tuple[str, str], ...] = (
     ("All", "overlay.filter.all"),
     *dict.fromkeys(
-        (toggle.tab, "overlay.filter." + _FILTER_KEYS.get(toggle.tab, toggle.tab.lower()))
-        for toggle in CHANNEL_TOGGLES
+        (toggle.tab, "overlay.filter." + _FILTER_KEYS.get(toggle.tab, toggle.tab.lower())) for toggle in CHANNEL_TOGGLES
     ),
 )
 
@@ -306,15 +306,13 @@ def enabled_channels(config: AppConfig) -> set:
 
 
 def enabled_filter_tabs(config: AppConfig) -> set[str]:
-    """The overlay filter tabs the user's toggles add up to.
+    """The overlay filter tabs for the live source.
 
-    The screen source is not filtered by the toggles (see
-    `TranslationPipeline._channel_allowed`), so every channel can arrive and every
-    channel gets its tab.
+    Hard OCR-only (decision #21): the screen source is not filtered by the
+    channel toggles, so every channel can arrive and every channel gets its tab.
     """
-    if config.capture_source == "ocr":
-        return {toggle.tab for toggle in CHANNEL_TOGGLES}
-    return {toggle.tab for toggle in CHANNEL_TOGGLES if getattr(config, toggle.field)}
+    del config  # toggles do not narrow the tab set while OCR is the only path
+    return {toggle.tab for toggle in CHANNEL_TOGGLES}
 
 
 def _migrate_gigachat_credential(data: dict) -> None:
@@ -347,13 +345,12 @@ def _migrate_gigachat_credential(data: dict) -> None:
 
 
 def _migrate_capture_source(data: dict) -> None:
-    """A config written before screen capture existed keeps reading the game.
+    """Force the screen source. Memory reading is disabled as an experiment.
 
-    New installs default to "ocr", but someone who already has a working setup
-    must not wake up to an app that has stopped producing messages because it
-    now wants a chat area selected.
+    A 3.4.0 config has no capture_source key; an early 3.5 beta may still say
+    "memory". Either way the companion must not open the game process.
     """
-    data.setdefault("capture_source", "memory")
+    data["capture_source"] = "ocr"
 
 
 def _migrate_split_channels(data: dict) -> None:

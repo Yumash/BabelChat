@@ -148,13 +148,11 @@ def test_reattaching_forgets_that_the_buffer_was_ever_seen(monkeypatch):
 # ── a channel that is off says so where it can be seen ───────────────────────
 
 
-def test_a_disabled_channel_is_named_once_at_a_level_the_user_sees(caplog, monkeypatch, tmp_path):
-    """The reason a message vanished was logged at DEBUG, behind a console that
-    is off by default. That is where a tester's evening went.
+def test_ocr_mode_does_not_drop_a_channel_the_toggles_leave_off(caplog, monkeypatch, tmp_path):
+    """Hard OCR-only (decision #21): the screen shows what the game chat shows,
+    so channel toggles must not silently drop a line or warn that they did.
 
-    Driven through the real `_on_new_line`, not by repeating its `if` here — a
-    test that re-implements the branch it is checking passes whatever the
-    production code goes on to do."""
+    Driven through the real `_on_new_line`, not by repeating its `if` here."""
     import logging
 
     import app.pipeline as pipeline_module
@@ -164,13 +162,16 @@ def test_a_disabled_channel_is_named_once_at_a_level_the_user_sees(caplog, monke
     parsed = type("Parsed", (), {"channel": Channel.CUSTOM, "author": "Player", "text": "secret words"})()
     monkeypatch.setattr(pipeline_module, "parse_line", lambda _line: parsed)
 
+    shown: list = []
     config = PipelineConfig(
         chatlog_path=tmp_path / "WoWChatLog.txt",
         db_path=str(tmp_path / "cache.db"),
         enabled_channels={Channel.SAY},
         use_memory_reader=False,
+        capture_source="ocr",
+        translation_enabled=False,
     )
-    pipeline = TranslationPipeline(config, lambda _m: None)
+    pipeline = TranslationPipeline(config, shown.append)
 
     with caplog.at_level(logging.WARNING):
         for index in range(5):
@@ -178,9 +179,8 @@ def test_a_disabled_channel_is_named_once_at_a_level_the_user_sees(caplog, monke
             pipeline._on_new_line(f"line {index}")
 
     said = [record for record in caplog.records if "switched off" in record.message]
-    assert len(said) == 1, f"the notice appeared {len(said)} times, not once"
-    assert "Custom" in said[0].getMessage(), "the notice does not say which channel"
-    assert "secret words" not in caplog.text, "the notice carried the message text"
+    assert said == [], "OCR mode must not claim a channel toggle hid the line"
+    assert len(shown) == 5
 
 
 def test_an_enabled_channel_produces_no_such_notice(caplog, monkeypatch, tmp_path):

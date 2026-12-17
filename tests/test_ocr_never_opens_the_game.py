@@ -91,15 +91,15 @@ def test_the_screen_source_never_constructs_the_memory_reader(tmp_path) -> None:
         target_lang="RU",
         own_language=Language.RUSSIAN,
         db_path=str(tmp_path / "cache.db"),
-        use_memory_reader=True,  # even when the memory reader is allowed
-        capture_source="ocr",
+        use_memory_reader=True,  # even when asked
+        capture_source="memory",  # and even when the config still says memory
     )
     with (
-        patch("app.pipeline.HAS_MEMORY_READER", True),
-        patch("app.pipeline.MemoryChatWatcher", MagicMock(name="MemoryChatWatcher")) as memory_reader,
+        patch("app.memory_reader.MemoryChatWatcher", MagicMock(name="MemoryChatWatcher")) as memory_reader,
         patch("app.ocr_reader.OcrChatWatcher.start"),
     ):
         pipeline = TranslationPipeline(config, lambda _m: None)
         pipeline.start()
         pipeline.stop()
     memory_reader.assert_not_called()
+    assert pipeline._config.capture_source == "ocr"

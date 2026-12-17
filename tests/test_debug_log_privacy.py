@@ -141,9 +141,7 @@ def test_an_enabled_channel_message_is_not_quoted_at_info_even_when_translated(t
             return True
 
     with caplog.at_level(logging.INFO):
-        run_pipeline_on(
-            f"1/1 00:00:00.000  [Guild] Friend-Realm: {SECRET}", tmp_path, translator=Translator()
-        )
+        run_pipeline_on(f"1/1 00:00:00.000  [Guild] Friend-Realm: {SECRET}", tmp_path, translator=Translator())
 
     assert SECRET not in caplog.text
     assert "встретимся" not in caplog.text, "the translation is the message too"
@@ -158,14 +156,13 @@ def test_the_message_is_still_available_at_debug(tmp_path, caplog):
     assert SECRET in caplog.text
 
 
-def test_a_whisper_from_a_disabled_channel_is_not_quoted_in_the_application_log(tmp_path, caplog):
-    """End to end, at the loudest logging level a user can turn on: a message
-    from a channel the user unticked is not quoted in the application log.
+def test_a_whisper_is_not_quoted_in_the_application_log_above_debug(tmp_path, caplog):
+    """Chat text must not appear in the application log at INFO or above.
 
-    Deliberately narrower than it once claimed. The opt-in capture trace is a
-    separate file with a separate contract — see the tests below — and it does
-    record everything the addon delivered, by design and by its own on-screen
-    warning. Saying "anywhere" here was untrue of that file."""
+    Hard OCR-only no longer drops unticked channels, so this pins the privacy
+    rule on log level rather than on the channel filter. The opt-in capture
+    trace is a separate file with a separate contract — see the tests below.
+    """
     from app.parser import Channel
     from app.pipeline import PipelineConfig, TranslationPipeline
 
@@ -174,11 +171,13 @@ def test_a_whisper_from_a_disabled_channel_is_not_quoted_in_the_application_log(
         db_path=str(tmp_path / "cache.db"),
         enabled_channels={Channel.SAY},
         use_memory_reader=False,
+        capture_source="ocr",
+        translation_enabled=False,
     )
     pipeline = TranslationPipeline(config, lambda _m: None)
 
     line = "1/1 00:00:00.000  [Stranger-Realm] whispers: something private"
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.INFO):
         pipeline._on_new_line(line)
 
     assert "something private" not in caplog.text

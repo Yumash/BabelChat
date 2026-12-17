@@ -4,6 +4,9 @@ The counterpart of `capture_source_gtk`, shared by the setup wizard and the
 settings dialog for the same reason: choosing the screen source means picking
 the chat area, testing that it reads, and knowing which capture method this
 machine will use, and two places must not disagree about that.
+
+Memory reading is disabled as an experiment (decision #21): this control is
+OCR-only and never offers a process-memory path.
 """
 
 from __future__ import annotations
@@ -18,7 +21,6 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QRadioButton,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -89,8 +91,13 @@ class CaptureSourceWidget(QWidget):
         script: str | None = None,
         parent: QWidget | None = None,
     ) -> None:
-        """`interval` / `script` of None hide those rows (the wizard keeps it simple)."""
+        """`interval` / `script` of None hide those rows (the wizard keeps it simple).
+
+        `source` is kept for call-site compatibility and ignored: the product
+        path is always OCR.
+        """
         super().__init__(parent)
+        del source  # hard OCR-only; callers may still pass a saved value
         self._region = region
         self._portal_token = portal_token
         self._script_for_test = script_for_test
@@ -99,17 +106,11 @@ class CaptureSourceWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self._ocr_radio = QRadioButton(tr("wizard.source.ocr"))
-        self._memory_radio = QRadioButton(tr("wizard.source.memory"))
-        self._ocr_radio.setChecked(source != "memory")
-        self._memory_radio.setChecked(source == "memory")
-
-        layout.addWidget(self._ocr_radio)
-        layout.addWidget(_note(tr("wizard.source.ocr.desc"), indent=22))
+        layout.addWidget(_note(tr("wizard.source.ocr.desc")))
 
         self._panel = QWidget()
         panel = QVBoxLayout(self._panel)
-        panel.setContentsMargins(22, 0, 0, 0)
+        panel.setContentsMargins(0, 0, 0, 0)
 
         buttons = QHBoxLayout()
         self._pick_btn = QPushButton(tr("wizard.source.repick" if region else "wizard.source.pick"))
@@ -157,11 +158,6 @@ class CaptureSourceWidget(QWidget):
             panel.addWidget(_note(tr("wizard.source.no_engine"), error=True))
 
         layout.addWidget(self._panel)
-        layout.addWidget(self._memory_radio)
-        layout.addWidget(_note(tr("wizard.source.memory.desc"), indent=22))
-
-        self._panel.setVisible(source != "memory")
-        self._ocr_radio.toggled.connect(self._on_toggled)
         self._pick_btn.clicked.connect(self._on_pick)
         self._test_btn.clicked.connect(self._on_test)
         self._test_finished.connect(self._show_test_result)
@@ -170,7 +166,7 @@ class CaptureSourceWidget(QWidget):
 
     @property
     def source(self) -> str:
-        return "ocr" if self._ocr_radio.isChecked() else "memory"
+        return "ocr"
 
     @property
     def region(self) -> OcrRegion | None:
@@ -189,10 +185,6 @@ class CaptureSourceWidget(QWidget):
         return self._script_combo.currentData() if self._script_combo is not None else "auto"
 
     # -- behaviour -----------------------------------------------------------------
-
-    def _on_toggled(self, _checked: bool) -> None:
-        self._panel.setVisible(self.source == "ocr")
-        self.source_changed.emit(self.source)
 
     def _on_pick(self) -> None:
         from app.region_picker_qt import RegionPicker

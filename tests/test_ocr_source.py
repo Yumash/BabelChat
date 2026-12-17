@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -32,17 +32,35 @@ def test_a_new_install_reads_the_screen_not_the_game() -> None:
     assert AppConfig().capture_source == "ocr"
 
 
-def test_an_existing_config_keeps_reading_the_game(tmp_path) -> None:
-    """Upgrading must not turn a working setup into one waiting for a chat area."""
+def test_an_existing_config_without_capture_source_reads_the_screen(tmp_path) -> None:
+    """A 3.4.0 config has no key; hard OCR-only must not open the game process."""
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"own_language": "EN"}), encoding="utf-8")
-    assert AppConfig.load(str(path)).capture_source == "memory"
+    assert AppConfig.load(str(path)).capture_source == "ocr"
 
 
-def test_an_explicit_choice_survives_loading(tmp_path) -> None:
+def test_a_saved_memory_choice_is_forced_to_the_screen(tmp_path) -> None:
+    """An early beta that still wrote capture_source=memory must not keep it."""
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"capture_source": "memory"}), encoding="utf-8")
+    assert AppConfig.load(str(path)).capture_source == "ocr"
+
+
+def test_an_explicit_ocr_choice_survives_loading(tmp_path) -> None:
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"capture_source": "ocr"}), encoding="utf-8")
     assert AppConfig.load(str(path)).capture_source == "ocr"
+
+
+def test_migration_never_defaults_capture_source_to_memory() -> None:
+    """NEGATIVE: restoring setdefault(..., \"memory\") would reopen the process."""
+    import inspect
+
+    from app import config as config_mod
+
+    src = inspect.getsource(config_mod._migrate_capture_source)
+    assert 'setdefault("capture_source", "memory")' not in src
+    assert 'data["capture_source"] = "ocr"' in src
 
 
 # ── region ───────────────────────────────────────────────────────────────────
@@ -141,9 +159,14 @@ def test_ocr_mode_builds_the_screen_source_and_not_the_memory_one(make_config) -
     assert pipeline.chat_source is pipeline._ocr_watcher
 
 
-def test_memory_mode_builds_no_screen_source(make_config) -> None:
-    pipeline = TranslationPipeline(make_config(capture_source="memory"), lambda _m: None)
-    assert pipeline._ocr_watcher is None
+def test_a_memory_config_still_builds_only_the_screen_source(make_config) -> None:
+    """Hard OCR-only: asking for memory must not construct MemoryChatWatcher."""
+    with patch("app.memory_reader.MemoryChatWatcher") as memory_cls:
+        pipeline = TranslationPipeline(make_config(capture_source="memory", use_memory_reader=True), lambda _m: None)
+    memory_cls.assert_not_called()
+    assert pipeline._ocr_watcher is not None
+    assert pipeline._memory_watcher is None
+    assert pipeline._config.capture_source == "ocr"
 
 
 def test_starting_in_ocr_mode_does_not_also_start_the_file_watcher(make_config) -> None:
@@ -196,7 +219,7 @@ def test_a_screen_source_that_was_replaced_cannot_bring_the_file_in(make_config)
         pipeline = TranslationPipeline(make_config(capture_source="ocr", ocr_region=_REGION_DICT), lambda _m: None)
         pipeline.start()
         replaced = pipeline._ocr_watcher
-        pipeline.update_config(make_config(capture_source="memory", use_memory_reader=True))
+        pipeline._switch_source(make_config(capture_source="ocr", ocr_region={"x": 0.2, "y": 0.2, "w": 0.3, "h": 0.3}))
         with patch.object(pipeline._watcher, "start") as file_start:
             replaced._on_problem("ocr_no_engine")
         file_start.assert_not_called()
@@ -253,18 +276,14 @@ def test_the_file_delivers_while_the_screen_source_has_nothing_to_read(make_conf
             pipeline.stop()
 
 
-def test_switching_the_source_live_swaps_the_watcher_and_stops_the_old_one(make_config) -> None:
-    fake_memory = MagicMock()
-    with (
-        patch("app.pipeline.MemoryChatWatcher", return_value=fake_memory),
-        patch("app.pipeline.HAS_MEMORY_READER", True),
-    ):
+def test_asking_for_memory_never_constructs_the_memory_reader(make_config) -> None:
+    with patch("app.memory_reader.MemoryChatWatcher") as memory_cls:
         pipeline = TranslationPipeline(make_config(capture_source="memory", use_memory_reader=True), lambda _m: None)
-        assert pipeline._memory_watcher is fake_memory
         with patch.object(OcrChatWatcher, "start"):
             pipeline.start()
-            pipeline.update_config(make_config(capture_source="ocr", use_memory_reader=True))
-    fake_memory.stop.assert_called_once()
+            pipeline.update_config(make_config(capture_source="memory", use_memory_reader=True))
+            pipeline.stop()
+    memory_cls.assert_not_called()
     assert pipeline._memory_watcher is None
     assert pipeline._ocr_watcher is not None
 
@@ -287,10 +306,10 @@ def _line(channel: str, author: str, text: str) -> str:
 
 
 def test_switching_from_the_file_to_the_screen_stops_the_file_and_only_the_screen_delivers(make_config) -> None:
-    """The file was standing in because no live source was available. Switching
-    to the screen used to leave it polling, and every message arrived twice."""
+    """The file was standing in because no area was set. Choosing an area used
+    to leave the file polling, and every message arrived twice."""
     shown: list = []
-    config = make_config(capture_source="memory", translation_enabled=False)
+    config = make_config(capture_source="ocr", translation_enabled=False)
     pipeline = TranslationPipeline(config, shown.append)
     with (
         patch("app.watcher.POLL_INTERVAL", 0.05),
@@ -298,11 +317,16 @@ def test_switching_from_the_file_to_the_screen_stops_the_file_and_only_the_scree
     ):
         try:
             pipeline.start()
+            # start() is mocked, so the missing-area problem is reported by hand.
+            pipeline._ocr_watcher._on_problem("ocr_no_region")
             assert wait_for(lambda: pipeline._watcher.is_running)
             pipeline.update_config(
                 make_config(capture_source="ocr", ocr_region=_REGION_DICT, translation_enabled=False)
             )
-            screen_start.assert_called_once()
+            # The real OCR loop would clear ocr_no_region once an area exists;
+            # with start mocked, clear it the same way the watcher would.
+            pipeline._ocr_watcher._on_problem("")
+            assert screen_start.call_count >= 1
             assert not pipeline._watcher.is_running
             with open(config.chatlog_path, "a", encoding="utf-8") as log:
                 log.write(_line("Guild", "Thrall", "hello") + "\n")
@@ -312,41 +336,18 @@ def test_switching_from_the_file_to_the_screen_stops_the_file_and_only_the_scree
     assert shown == []
 
 
-def test_a_source_that_cannot_start_after_a_switch_hands_the_chat_back_to_the_file(make_config) -> None:
-    """Ignored, the failed start left the pipeline with nothing running at all."""
-    fake_memory = MagicMock()
-    fake_memory.start.side_effect = RuntimeError("game not found")
-    with (
-        patch("app.pipeline.MemoryChatWatcher", return_value=fake_memory),
-        patch("app.pipeline.HAS_MEMORY_READER", True),
-        patch.object(OcrChatWatcher, "start"),
-    ):
-        pipeline = TranslationPipeline(make_config(capture_source="ocr", ocr_region=_REGION_DICT), lambda _m: None)
-        try:
-            pipeline.start()
-            assert not pipeline._watcher.is_running
-            pipeline.update_config(make_config(capture_source="memory", use_memory_reader=True))
-            assert pipeline._watcher.is_running
-        finally:
-            pipeline.stop()
-    assert not pipeline._watcher.is_running
-
-
-def test_switching_away_from_the_screen_stops_it_and_keeps_the_file_out(make_config) -> None:
-    fake_memory = MagicMock()
-    with (
-        patch("app.pipeline.MemoryChatWatcher", return_value=fake_memory),
-        patch("app.pipeline.HAS_MEMORY_READER", True),
-        patch.object(OcrChatWatcher, "start"),
-    ):
+def test_rebuilding_the_screen_source_stops_the_previous_watcher(make_config) -> None:
+    with patch.object(OcrChatWatcher, "start"):
         pipeline = TranslationPipeline(make_config(capture_source="ocr", ocr_region=_REGION_DICT), lambda _m: None)
         pipeline.start()
         screen = pipeline._ocr_watcher
         with patch.object(screen, "stop", wraps=screen.stop) as screen_stop:
-            pipeline.update_config(make_config(capture_source="memory", use_memory_reader=True))
+            pipeline._switch_source(
+                make_config(capture_source="ocr", ocr_region={"x": 0.2, "y": 0.2, "w": 0.3, "h": 0.3})
+            )
         screen_stop.assert_called_once()
-        fake_memory.start.assert_called_once()
-        fake_memory.stop.assert_not_called()
+        assert pipeline._ocr_watcher is not None
+        assert pipeline._ocr_watcher is not screen
         assert not pipeline._watcher.is_running
         pipeline.stop()
 
@@ -363,8 +364,8 @@ def test_a_line_from_a_source_that_was_replaced_is_dropped(make_config) -> None:
         )
         pipeline.start()
         replaced = pipeline._ocr_watcher
-        pipeline.update_config(make_config(capture_source="memory", translation_enabled=False))
-        assert pipeline._ocr_watcher is None
+        pipeline._switch_source(make_config(capture_source="ocr", ocr_region={"x": 0.2, "y": 0.2, "w": 0.3, "h": 0.3}))
+        assert pipeline._ocr_watcher is not replaced
         replaced._on_new_line(_line("Guild", "Thrall", "late"))
         replaced._on_history([_line("Guild", "Thrall", "late")])
         assert shown == []

@@ -205,6 +205,28 @@ def test_the_companion_still_builds_for_both_platforms(workflow):
     assert set(jobs["release"]["needs"]) == {"build", "build-linux"}
 
 
+def _step_index(steps: list[dict], fragment: str) -> int:
+    for index, step in enumerate(steps):
+        if fragment.lower() in (step.get("name") or "").lower():
+            return index
+    return -1
+
+
+@pytest.mark.parametrize("job", ["build", "build-linux"])
+def test_ocr_models_are_fetched_before_the_companion_is_packaged(workflow, job):
+    """build.spec / build-linux.spec only bundle onnx files that already sit in
+    ocr_models/. Without a fetch step the release ships empty and RapidOCR
+    downloads on first launch — which fails offline."""
+    steps = workflow["jobs"][job]["steps"]
+    fetch = _step_index(steps, "fetch ocr")
+    package = _step_index(steps, "build .exe" if job == "build" else "build appimage")
+
+    assert fetch >= 0, f"{job} never runs tools/fetch_ocr_models.py"
+    assert package >= 0, f"{job} no longer packages the companion"
+    assert fetch < package, f"{job} fetches models after packaging"
+    assert "tools/fetch_ocr_models.py" in steps[fetch]["run"]
+
+
 def test_publishing_the_addon_does_not_wait_on_the_linux_build(workflow):
     """The addon is platform-independent; making its upload wait on an AppImage
     means a Linux build failure blocks the addon release for everyone."""

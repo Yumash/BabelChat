@@ -78,7 +78,7 @@ def build_welcome_page(wizard) -> QWidget:
 
 
 def build_source_page(wizard) -> QWidget:
-    """Where chat comes from: the screen (recommended) or the game's memory."""
+    """Where chat comes from: the screen (OCR-only; decision #21)."""
     page = QWidget()
     layout = QVBoxLayout(page)
 

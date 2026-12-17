@@ -113,14 +113,20 @@ class SettingsWindowGtk:
 
         # Chat source: the screen (OCR) or the game's memory
         root.append(self._section(tr("settings.capture_group")))
-        self._source = self._config.capture_source if self._config.capture_source in ("ocr", "memory") else "ocr"
+        self._source = "ocr"
         self._region = OcrRegion.from_dict(self._config.ocr_region)
         self._portal_token = self._config.ocr_portal_token
         self._capture = CaptureSourceWidget(
-            self._win, self._source, self._region, self._portal_token,
+            self._win,
+            self._source,
+            self._region,
+            self._portal_token,
             script_for_test=self._script_for_test,
-            on_source=self._set_source, on_region=self._set_region, on_token=self._set_token,
-            interval=self._config.ocr_interval, script=self._config.ocr_script,
+            on_source=self._set_source,
+            on_region=self._set_region,
+            on_token=self._set_token,
+            interval=self._config.ocr_interval,
+            script=self._config.ocr_script,
         )
         root.append(self._capture)
 
@@ -267,12 +273,14 @@ class SettingsWindowGtk:
         bgrid.set_column_spacing(8)
         bgrid.set_margin_top(6)
         self._bar_buttons: dict[str, Gtk.ColorButton] = {}
-        for i, (key, label, color) in enumerate((
-            ("tl_on", "TR: ON toggle", theme.tl_on_color),
-            ("tl_off", "TR: OFF toggle", theme.tl_off_color),
-            ("close", "Close button", theme.close_color),
-            ("tool", "Other buttons", theme.tool_color),
-        )):
+        for i, (key, label, color) in enumerate(
+            (
+                ("tl_on", "TR: ON toggle", theme.tl_on_color),
+                ("tl_off", "TR: OFF toggle", theme.tl_off_color),
+                ("close", "Close button", theme.close_color),
+                ("tool", "Other buttons", theme.tool_color),
+            )
+        ):
             blbl = Gtk.Label(label=label)
             blbl.set_xalign(0.0)
             btn = self._color_button(color)

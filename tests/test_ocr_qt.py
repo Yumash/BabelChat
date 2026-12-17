@@ -72,11 +72,13 @@ def _walk(wizard: SetupWizard) -> list[int]:
 # ── wizard ───────────────────────────────────────────────────────────────────
 
 
-def test_a_new_install_defaults_to_the_screen_source_and_says_it_is_recommended(qapp, config) -> None:
+def test_a_new_install_defaults_to_the_screen_source(qapp, config) -> None:
+    from PyQt6.QtWidgets import QLabel
+
     wizard = SetupWizard(config)
     assert wizard._capture.source == "ocr"
-    assert "recommended" in wizard._capture._ocr_radio.text().lower()
-    assert "default" in wizard._capture._ocr_radio.text().lower()
+    assert not hasattr(wizard._capture, "_memory_radio")
+    assert tr("wizard.source.ocr.desc") in [label.text() for label in wizard._capture.findChildren(QLabel)]
 
 
 def test_the_wizard_has_a_page_for_the_source_after_the_welcome(qapp, config) -> None:
@@ -91,18 +93,10 @@ def test_reading_the_screen_skips_the_wow_path_page(qapp, config) -> None:
     assert _walk(wizard) == [PAGE_WELCOME, PAGE_SOURCE, PAGE_API_KEY, PAGE_LANGUAGE, PAGE_READY]
 
 
-def test_reading_game_memory_keeps_the_wow_path_page(qapp, config) -> None:
-    wizard = SetupWizard(config)
-    wizard._capture._memory_radio.setChecked(True)
-    assert _walk(wizard) == [PAGE_WELCOME, PAGE_SOURCE, PAGE_API_KEY, PAGE_WOW_PATH, PAGE_LANGUAGE, PAGE_READY]
-
-
 def test_the_step_counter_follows_the_pages_actually_shown(qapp, config) -> None:
     wizard = SetupWizard(config)
     wizard._go_next()
     assert "2 of 5" in wizard._step_text.text() and "Chat source" in wizard._step_text.text()
-    wizard._capture._memory_radio.setChecked(True)
-    assert "2 of 6" in wizard._step_text.text()
 
 
 def test_going_back_from_the_language_page_skips_the_wow_path_page(qapp, config) -> None:
@@ -113,13 +107,12 @@ def test_going_back_from_the_language_page_skips_the_wow_path_page(qapp, config)
     assert wizard._stack.currentIndex() == PAGE_API_KEY
 
 
-def test_the_addon_box_only_shows_for_the_memory_source(qapp, config) -> None:
+def test_the_addon_box_stays_hidden_for_the_screen_source(qapp, config) -> None:
     wizard = SetupWizard(config)
     _walk(wizard)
     assert wizard._addon_group.isHidden()
-    wizard._capture._memory_radio.setChecked(True)
     wizard._update_summary()
-    assert not wizard._addon_group.isHidden()
+    assert wizard._addon_group.isHidden()
 
 
 def test_the_summary_names_the_source_and_the_area(qapp, config) -> None:
@@ -141,17 +134,12 @@ def test_finishing_saves_the_source_and_the_area(qapp, config) -> None:
     assert OcrRegion.from_dict(config.ocr_region) == _REGION
 
 
-def test_the_choice_survives_a_language_switch_restart(qapp, config) -> None:
+def test_the_region_survives_a_language_switch_restart(qapp, config) -> None:
     """Changing the interface language restarts the wizard from the config."""
-    wizard = SetupWizard(config)
-    wizard._capture._memory_radio.setChecked(True)
-    wizard._apply_capture_to(config)
-    again = SetupWizard(config)
-    assert again._capture.source == "memory"
-
     config.capture_source = "ocr"
     config.ocr_region = _REGION.to_dict()
     assert SetupWizard(config)._capture.region == _REGION
+    assert SetupWizard(config)._capture.source == "ocr"
 
 
 # ── settings dialog ──────────────────────────────────────────────────────────
@@ -180,11 +168,22 @@ def test_settings_saves_what_the_user_changed(qapp, config) -> None:
     assert config.ocr_interval == pytest.approx(2.0)
 
 
-def test_settings_can_switch_back_to_game_memory(qapp, config) -> None:
+def test_settings_always_save_the_screen_source(qapp, config) -> None:
+    config.capture_source = "memory"
     dialog = SettingsDialog(config)
-    dialog._capture._memory_radio.setChecked(True)
     dialog._save_and_accept()
-    assert config.capture_source == "memory"
+    assert config.capture_source == "ocr"
+    assert dialog._capture.source == "ocr"
+
+
+def test_the_capture_control_never_offers_memory(qapp, config) -> None:
+    """NEGATIVE: a memory radio in capture_source_qt would reopen the product path."""
+    from app.capture_source_qt import CaptureSourceWidget
+
+    widget = CaptureSourceWidget("memory", None, "", lambda: "auto")
+    assert not hasattr(widget, "_memory_radio")
+    assert widget.source == "ocr"
+    widget.deleteLater()
 
 
 def test_the_auto_script_is_resolved_from_the_own_language_for_a_test(qapp, config) -> None:
@@ -335,24 +334,8 @@ def test_the_channels_are_greyed_out_while_the_screen_is_the_source(qapp, config
     assert not dialog._channels_note.isHidden()
 
 
-def test_the_channels_come_back_for_the_memory_source(qapp, config) -> None:
-    config.capture_source = "memory"
-    dialog = SettingsDialog(config)
-    assert all(box.isEnabled() for box in dialog._channel_boxes.values())
-    assert dialog._channels_note.isHidden()
-
-
-def test_switching_the_source_in_the_dialog_switches_the_channels_with_it(qapp, config) -> None:
-    config.capture_source = "ocr"
-    dialog = SettingsDialog(config)
-    dialog._capture._memory_radio.setChecked(True)
-    assert all(box.isEnabled() for box in dialog._channel_boxes.values())
-    dialog._capture._ocr_radio.setChecked(True)
-    assert all(not box.isEnabled() for box in dialog._channel_boxes.values())
-
-
 def test_the_toggles_keep_their_values_while_greyed_out(qapp, config) -> None:
-    """Greyed out is not reset: going back to the memory source finds them as left."""
+    """Greyed out is not reset: the screen source still persists channel prefs."""
     config.capture_source = "ocr"
     config.channels_trade = True
     dialog = SettingsDialog(config)

@@ -447,15 +447,8 @@ def test_a_live_message_from_a_channel_the_toggles_leave_off_still_arrives_from_
     assert [m.original.author for m in shown] == ["Vasya"]
 
 
-def test_the_toggles_still_filter_the_memory_source(tmp_path) -> None:
-    """They exist for sources that see every channel whether it is shown or not."""
-    pipeline, shown = _pipeline(tmp_path, "memory")
-    pipeline._on_new_line(_line("Trade", "Vasya", "WTS crest of heroism"))
-    pipeline._on_new_line(_line("Guild", "Thrall", "anyone up for keys?"))
-    assert [m.original.author for m in shown] == ["Thrall"]
-
-
 def test_the_screen_source_gets_a_filter_tab_for_every_channel() -> None:
     all_tabs = enabled_filter_tabs(AppConfig(capture_source="ocr"))
-    assert enabled_filter_tabs(AppConfig(capture_source="memory")) < all_tabs
     assert {"Trade", "General"} <= all_tabs
+    # Hard OCR-only: a leftover memory value still gets the full tab set.
+    assert enabled_filter_tabs(AppConfig(capture_source="memory")) == all_tabs

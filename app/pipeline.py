@@ -19,14 +19,6 @@ from app.translation_stage import TranslatedMessage, run_translation
 from app.translator import TranslatorService
 from app.watcher import ChatLogWatcher
 
-# Memory reader is optional — requires pymem and admin privileges
-try:
-    from app.memory_reader import MemoryChatWatcher
-
-    HAS_MEMORY_READER = True
-except ImportError:
-    HAS_MEMORY_READER = False
-
 logger = logging.getLogger(__name__)
 
 # Max characters to show in log preview messages
@@ -62,10 +54,9 @@ class PipelineConfig:
     skip_own_messages: bool = True
     translation_enabled: bool = True
     db_path: str = field(default_factory=lambda: DEFAULT_DB_PATH)
-    use_memory_reader: bool = True  # Reads addon buffer from WoW process memory
-    # Which source feeds the pipeline: "memory" (addon buffer, read out of the
-    # game process) or "ocr" (the chat area, read off the screen).
-    capture_source: str = "memory"
+    use_memory_reader: bool = False  # Kept for rollback; hard OCR-only ignores it
+    # Product path is always "ocr" (decision #21). "memory" is coerced away.
+    capture_source: str = "ocr"
     ocr_region: dict = field(default_factory=dict)
     ocr_interval: float = 1.0
     ocr_script: str = "default"  # concrete script; the entry points resolve "auto"
@@ -151,33 +142,27 @@ class TranslationPipeline:
         )
 
     def _build_source(self, config: PipelineConfig) -> None:
-        """Create the one live chat source the config asks for.
+        """Create the live OCR chat source.
 
-        Exactly one of the two exists at a time. Running both would deliver every
-        message twice, and the screen source in particular must be a choice, not
-        something that quietly runs alongside reading the game.
+        Memory reading is disabled as an experiment (decision #21): this never
+        constructs MemoryChatWatcher, even if the config still says "memory".
         """
+        config.capture_source = "ocr"
         token = object()
         self._source_token = token
-        on_new_line = self._from_current_source(token, self._on_new_line)
-        if config.capture_source == "ocr":
-            try:
-                from app.ocr_reader import OcrChatWatcher
+        try:
+            from app.ocr_reader import OcrChatWatcher
 
-                self._ocr_watcher = OcrChatWatcher(
-                    self._from_current_source(token, self._on_screen_line),
-                    self._ocr_settings(config),
-                    on_token=config.ocr_on_token,
-                    on_history=self._from_current_source(token, self._on_ocr_history),
-                    on_problem=self._from_current_source(token, self._on_ocr_problem),
-                )
-                logger.info("Screen capture (OCR) selected as the chat source")
-            except ImportError as exc:
-                logger.warning("OCR source unavailable (%s); falling back to the chat log file", exc)
-            return
-        if config.use_memory_reader and HAS_MEMORY_READER:
-            self._memory_watcher = MemoryChatWatcher(on_new_line)
-            logger.info("Memory reader available, will try real-time mode")
+            self._ocr_watcher = OcrChatWatcher(
+                self._from_current_source(token, self._on_screen_line),
+                self._ocr_settings(config),
+                on_token=config.ocr_on_token,
+                on_history=self._from_current_source(token, self._on_ocr_history),
+                on_problem=self._from_current_source(token, self._on_ocr_problem),
+            )
+            logger.info("Screen capture (OCR) selected as the chat source")
+        except ImportError as exc:
+            logger.warning("OCR source unavailable (%s); falling back to the chat log file", exc)
 
     # Problems under which the screen source cannot deliver anything for as
     # long as they last. The other two it reports (a black picture, text that is
@@ -312,6 +297,7 @@ class TranslationPipeline:
         # carries translation_enabled_default, which would silently override a
         # user's live TL toggle (and desync the toggle button) on settings save.
         config.translation_enabled = self._config.translation_enabled
+        config.capture_source = "ocr"  # decision #21: memory is not a product path
         old_source = self._config.capture_source
         self._config = config
         self._detector.own_language = config.own_language

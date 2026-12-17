@@ -8,7 +8,10 @@ ship under the same number.
 
 ---
 
-## [Unreleased]
+## [3.5.0-alpha.1] — 2026-12-17
+
+> **COMPLETELY UNTESTED.** Owner smoke only. Do not treat as a product release.
+> Branch `alpha-ocr`. Memory reader is disabled as an experiment; chat is screen/OCR only.
 
 ### Added
 
@@ -32,15 +35,12 @@ ship under the same number.
     spellings, wrapped lines joined back into one message, and the overlay's own
     rows ignored if the area overlaps it. A channel a player made is Custom even
     if its name contains "Trade".
-  - The setup wizard has a new "Chat source" step that labels the screen source as
-    recommended and the default, and skips the WoW-path step when it is chosen.
-    Settings has the same control, with a Test button that shows what it can read.
-  - Reading game memory stays available, chosen explicitly, with the Terms of
-    Service warning beside it.
+  - The setup wizard has a new "Chat source" step for picking the chat area and
+    testing the read, and skips the WoW-path step. Settings has the same control,
+    with a Test button that shows what it can read.
   - Not filtered by channel: it translates whatever your WoW chat window shows, and
     you choose what is visible in the game's own chat settings. The channel toggles
-    are greyed out in Settings while it is selected, and the overlay gets a filter
-    tab for every channel.
+    are greyed out in Settings, and the overlay gets a filter tab for every channel.
   - The chat already on screen when reading starts is shown in the overlay,
     untranslated, so it is clear it works before anyone speaks. The reader works out
     for itself whether new lines enter the chat at the bottom or the top.
@@ -53,11 +53,15 @@ ship under the same number.
   knows is tinted, and its meaning is on the tooltip when you point at it (or click
   it); up to three terms per line. The message stays exactly as typed, so nothing
   is appended for a screen-reading companion to recognise and translate again.
-- An existing config keeps reading game memory (`capture_source` is written as
-  `memory` on upgrade); only new installs default to the screen source.
+- **Reading game memory is disabled as an experiment.** The companion is
+  screen-only for both retail and Forever: a 3.4.0 config without
+  `capture_source`, and any saved `capture_source=memory`, load as the screen
+  source. The memory-reader code stays in the tree for a possible rollback, but
+  the UI and the pipeline never start it ([#17](https://github.com/Yumash/BabelChat/issues/17),
+  [#18](https://github.com/Yumash/BabelChat/issues/18)).
 - The overlay's connection indicator now comes from the live source, so it can name
   what is wrong with the screen source (no area chosen, no screen access, no
-  recognition engine, a black capture) the way it already names memory problems.
+  recognition engine, a black capture).
 
 ### Notes
 

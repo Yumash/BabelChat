@@ -96,9 +96,18 @@ def _gtk_control_texts(monkeypatch) -> list[str]:
     monkeypatch.delitem(sys.modules, "app.capture_source_gtk", raising=False)
 
     module = importlib.import_module("app.capture_source_gtk")
+    sources: list[str] = []
     module.CaptureSourceWidget(
-        toolkit.Window(), "ocr", None, "", lambda: "auto", lambda source: None, lambda region: None, lambda token: None
+        toolkit.Window(),
+        "memory",
+        None,
+        "",
+        lambda: "auto",
+        sources.append,
+        lambda region: None,
+        lambda token: None,
     )
+    assert sources == ["ocr"]
     return [widget.kwargs["label"] for widget in built if "label" in widget.kwargs]
 
 

@@ -65,10 +65,10 @@ def test_the_screen_source_reaches_the_pipeline_config(entry, request) -> None:
 
 
 @pytest.mark.parametrize("entry", ["main_gtk", "main_qt"])
-def test_the_memory_source_reaches_the_pipeline_config(entry, request) -> None:
+def test_a_memory_config_still_reaches_the_pipeline_as_ocr(entry, request) -> None:
     module = request.getfixturevalue(entry)
     built = module._build_pipeline_config(_config(capture_source="memory"))
-    assert built.capture_source == "memory"
+    assert built.capture_source == "ocr"
 
 
 @pytest.mark.parametrize("entry", ["main_gtk", "main_qt"])

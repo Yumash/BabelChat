@@ -66,7 +66,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
         self._pages: list[Gtk.Widget] = []
         # Plain attributes, not widget state: they must survive the page rebuild
         # that follows a change of interface language.
-        self._source = config.capture_source if config.capture_source in ("ocr", "memory") else "ocr"
+        self._source = "ocr"
         self._region = OcrRegion.from_dict(config.ocr_region)
         self._portal_token = config.ocr_portal_token
         self._build_pages()

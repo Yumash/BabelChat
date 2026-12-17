@@ -34,6 +34,9 @@ jobs:
           cargo build --release --manifest-path babelchat_scanner_win/Cargo.toml
           Copy-Item babelchat_scanner_win/target/release/babelchat_scanner_win.dll app/babelchat_scanner_win.dll
 
+      - name: Fetch OCR recognition models
+        run: python tools/fetch_ocr_models.py
+
       - name: Build .exe
         run: pyinstaller build.spec
 
@@ -113,6 +116,11 @@ jobs:
           curl -sSfL -o tools/linuxdeploy-plugin-gtk.sh \
             https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
           chmod +x tools/linuxdeploy-x86_64.AppImage tools/linuxdeploy-plugin-gtk.sh
+
+      - name: Fetch OCR recognition models
+        run: |
+          . .venv/bin/activate
+          python tools/fetch_ocr_models.py
 
       - name: Build AppImage
         run: |

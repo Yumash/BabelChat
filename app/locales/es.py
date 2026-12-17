@@ -264,9 +264,9 @@ STRINGS: dict[str, str] = {
     "overlay.wow.chat_locked": "Hay una llave mítica en curso. Hasta que termine, el juego no entrega el texto del chat a los addons: es una restricción de Blizzard y no se puede evitar. La traducción vuelve sola al terminar. Las bandas y las mazmorras normales no se ven afectadas.",
     # ── screen capture (OCR) source ─────────────────────────────────
     "wizard.source.title": "Origen del chat",
-    "wizard.source.intro": "BabelChat tiene que ver su chat para traducirlo. Elija cómo hacerlo.",
+    "wizard.source.intro": "BabelChat lee el chat de la pantalla. Seleccione el área del chat una vez y pulse Probar para comprobar que ve las líneas.",
     "wizard.source.ocr": "Leer el chat desde la pantalla (recomendado, predeterminado)",
-    "wizard.source.ocr.desc": "Lee la ventana del chat como lo haría una persona mirando la pantalla. Nunca toca el proceso del juego, lo que es un riesgo de otra clase que leer su memoria, aunque tampoco es un permiso de Blizzard. Se selecciona el área del chat una sola vez.",
+    "wizard.source.ocr.desc": "Lee la ventana del chat como una persona mirando la pantalla. No abre el proceso del juego. Seleccione el área una sola vez. Mantenga el overlay fuera de esa zona y use Ventana o Pantalla completa (ventana) en WoW.",
     "wizard.source.memory": "Leer la memoria del juego (avanzado)",
     "wizard.source.memory.desc": "Exacto y funciona con el chat oculto, pero los Términos de servicio de Blizzard prohíben los programas que leen la memoria del juego. Úselo bajo su propio riesgo.",
     "wizard.source.pick": "Seleccionar área del chat…",

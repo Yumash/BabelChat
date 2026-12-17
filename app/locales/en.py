@@ -264,9 +264,9 @@ STRINGS: dict[str, str] = {
     "overlay.wow.chat_locked": "A mythic keystone run is in progress. Until it ends the game does not give addons the chat text — a Blizzard restriction, with no way around it. Translation comes back on its own afterwards. Raids and ordinary dungeons are unaffected.",
     # ── screen capture (OCR) source ─────────────────────────────────
     "wizard.source.title": "Chat source",
-    "wizard.source.intro": "BabelChat has to see your chat to translate it. Choose how it does that.",
+    "wizard.source.intro": "BabelChat reads your chat from the screen. Select the chat area once, then use Test to check that it can see the lines.",
     "wizard.source.ocr": "Read the chat from the screen (recommended, default)",
-    "wizard.source.ocr.desc": "Reads your chat window like a person looking at the screen. It never touches the game process, which is a different kind of risk from reading its memory, though it is not Blizzard's permission either. You select the chat area once.",
+    "wizard.source.ocr.desc": "Reads your chat window like a person looking at the screen. It never opens the game process. You select the chat area once. Keep the overlay off that area, and use Windowed or Fullscreen (Windowed) in WoW.",
     "wizard.source.memory": "Read the game's memory (advanced)",
     "wizard.source.memory.desc": "Exact, and works with the chat hidden, but Blizzard's Terms of Service forbid programs that read the game's memory. Use it at your own risk.",
     "wizard.source.pick": "Select chat area…",

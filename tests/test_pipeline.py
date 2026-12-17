@@ -163,16 +163,20 @@ class TestPipelineOwnMessage:
 class TestPipelineFiltering:
     """Test channel and message filtering."""
 
-    def test_disabled_channel_filtered(self, pipeline_config, mock_translator):
+    def test_ocr_mode_does_not_filter_by_channel_toggles(self, pipeline_config, mock_translator):
+        """Hard OCR-only: the screen shows what the game chat shows."""
         received: list[TranslatedMessage] = []
         pipeline_config.enabled_channels = {Channel.PARTY}
+        pipeline_config.capture_source = "ocr"
+        pipeline_config.translation_enabled = False
 
         with patch("app.pipeline.TranslatorService", return_value=mock_translator):
             pipeline = TranslationPipeline(pipeline_config, received.append)
             line = _make_log_line("Guild", "Player-Server", "hello")
             pipeline._on_new_line(line)
 
-        assert len(received) == 0
+        assert len(received) == 1
+        assert received[0].original.text == "hello"
 
     def test_dedup_filters_duplicate(self, pipeline_config, mock_translator):
         received: list[TranslatedMessage] = []

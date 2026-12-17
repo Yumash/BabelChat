@@ -6,6 +6,9 @@ method this machine will use. The owner keeps the state (source, region, portal
 token) in its own attributes and is told about every change through callbacks;
 that way the state survives the owner rebuilding its pages, which the wizard
 does whenever the interface language changes.
+
+Memory reading is disabled as an experiment (decision #21): this control is
+OCR-only and never offers a process-memory path.
 """
 
 from __future__ import annotations
@@ -48,10 +51,16 @@ class CaptureSourceWidget(Gtk.Box):
         interval: float | None = None,
         script: str | None = None,
     ) -> None:
-        """`interval` / `script` of None hide those rows (the wizard keeps it simple)."""
+        """`interval` / `script` of None hide those rows (the wizard keeps it simple).
+
+        `source` is kept for call-site compatibility and ignored: the product
+        path is always OCR. `on_source` is still called once with "ocr" so the
+        owner clears any saved "memory" value.
+        """
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        del source
         self._parent = parent_window
-        self._source = source
+        self._source = "ocr"
         self._region = region
         self._portal_token = portal_token
         self._script_for_test = script_for_test
@@ -59,18 +68,11 @@ class CaptureSourceWidget(Gtk.Box):
         self._on_region = on_region
         self._on_token = on_token
 
-        self._ocr_radio = Gtk.CheckButton(label=tr("wizard.source.ocr"))
-        self._ocr_radio.set_active(source == "ocr")
-        self._memory_radio = Gtk.CheckButton(label=tr("wizard.source.memory"))
-        self._memory_radio.set_group(self._ocr_radio)
-        self._memory_radio.set_active(source == "memory")
-
-        self.append(self._described(self._ocr_radio, tr("wizard.source.ocr.desc")))
+        desc = _body(tr("wizard.source.ocr.desc"))
+        desc.add_css_class("dim-label")
+        self.append(desc)
         self.append(self._build_panel(interval, script))
-        self.append(self._described(self._memory_radio, tr("wizard.source.memory.desc")))
-
-        self._panel.set_visible(source == "ocr")
-        self._ocr_radio.connect("toggled", self._on_toggled)
+        on_source("ocr")
 
     # -- values the owner reads on save -------------------------------------
 
@@ -86,19 +88,8 @@ class CaptureSourceWidget(Gtk.Box):
 
     # -- construction --------------------------------------------------------
 
-    @staticmethod
-    def _described(radio: Gtk.CheckButton, text: str) -> Gtk.Widget:
-        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        row.append(radio)
-        desc = _body(text)
-        desc.set_margin_start(26)
-        desc.add_css_class("dim-label")
-        row.append(desc)
-        return row
-
     def _build_panel(self, interval: float | None, script: str | None) -> Gtk.Widget:
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        panel.set_margin_start(26)
         self._panel = panel
 
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -152,11 +143,6 @@ class CaptureSourceWidget(Gtk.Box):
         return panel
 
     # -- behaviour -------------------------------------------------------------
-
-    def _on_toggled(self, _radio: Gtk.CheckButton) -> None:
-        self._source = "ocr" if self._ocr_radio.get_active() else "memory"
-        self._panel.set_visible(self._source == "ocr")
-        self._on_source(self._source)
 
     def _on_pick(self, _btn: Gtk.Button) -> None:
         from app.region_picker_gtk import RegionPicker
