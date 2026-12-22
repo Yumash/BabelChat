@@ -14,7 +14,7 @@ stops — which is why nothing else in this suite instantiates it either, and
 `gi` is absent on Windows and on CI so the GTK half could not be built here
 regardless. The behaviour was verified by hand instead, off-screen, with the
 language switched under a live overlay: all five chrome labels and all
-thirteen filter tabs followed, and the ON/OFF badge kept its state.
+and the ON/OFF badge kept its state.
 
 What the source can still be held to is the thing that actually rots: a label
 added to the chrome and forgotten in the refresh.
@@ -98,22 +98,10 @@ def test_the_tray_menu_is_refreshed_too():
     """The tray is the one window a user cannot close and reopen to get the new
     language — it is only ever built once, at startup."""
     text = source_of("main.py")
-    calls = {
-        ast.get_source_segment(text, node)
-        for node in ast.walk(ast.parse(text))
-        if isinstance(node, ast.Call)
-    }
+    calls = {ast.get_source_segment(text, node) for node in ast.walk(ast.parse(text)) if isinstance(node, ast.Call)}
 
     assert "tray.apply_language()" in calls, "the tray menu keeps the old language"
     assert method_source("tray.py", "apply_language"), "the tray cannot relabel itself"
-
-
-def test_the_qt_refresh_reaches_the_filter_tabs():
-    """They are built from the shared FILTER_TABS declaration, so their keys
-    are not in the chrome's source to be matched above — the bar relabels
-    itself and the overlay has to ask it to."""
-    assert "self._filter_bar.apply_language()" in method_source("overlay.py", "apply_language")
-    assert method_source("overlay_widgets.py", "apply_language"), "the filter bar cannot relabel"
 
 
 def test_the_widgets_the_qt_refresh_touches_are_kept_somewhere():
@@ -132,9 +120,7 @@ def test_the_widgets_the_qt_refresh_touches_are_kept_somewhere():
 
     assert attributes, "the refresh touches no widgets at all"
     for attribute in attributes:
-        assert attribute in assigned, (
-            f"apply_language calls self.{attribute}, which nothing ever assigns"
-        )
+        assert attribute in assigned, f"apply_language calls self.{attribute}, which nothing ever assigns"
 
 
 def test_the_badge_is_refreshed_from_its_state_not_from_the_table_alone():

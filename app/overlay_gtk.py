@@ -84,7 +84,7 @@ try:
 except (ValueError, ImportError):  # typelib not installed
     LayerShell = None
 
-from app.config import FILTER_TABS, AppConfig
+from app.config import AppConfig
 from app.i18n import tr
 from app.overlay_theme import OverlayTheme, dim, hex_to_rgb, resolve_theme  # noqa: E402
 from app.parser import Channel  # noqa: E402
@@ -144,30 +144,10 @@ _MIN_H = 140
 # Languages offered in the reply target-language selector (ISO codes).
 _REPLY_LANGS = ["EN", "RU", "ES", "DE", "FR", "PT", "IT", "PL", "ZH", "KO", "JA"]
 
+
 # Filter-tab name → the channels it shows. "All" shows everything.
-_FILTER_CHANNELS: dict[str, set[Channel]] = {
-    "All": set(Channel),
-    "Say": {Channel.SAY, Channel.YELL},
-    "Party": {Channel.PARTY, Channel.PARTY_LEADER},
-    "Raid": {Channel.RAID, Channel.RAID_LEADER, Channel.RAID_WARNING},
-    "Guild": {Channel.GUILD, Channel.OFFICER},
-    "Whisper": {Channel.WHISPER_FROM, Channel.WHISPER_TO},
-    "Instance": {Channel.INSTANCE, Channel.INSTANCE_LEADER},
-    "Trade": {Channel.TRADE},
-    "General": {Channel.GENERAL},
-    "Services": {Channel.SERVICES},
-    "LFG": {Channel.LOOKING_FOR_GROUP},
-}
-# Order of the filter tabs in the bar, from the shared declaration. The list
-# that used to live here was written in English and shown as written, whatever
-# language the rest of the interface was in — and it said "LFG" where the
-# channel is called LookingForGroup, so that tab matched nothing.
-_FILTER_ORDER = [name for name, _key in FILTER_TABS]
-_FILTER_LABELS = dict(FILTER_TABS)
-
-
 class _MessageRow(Gtk.Box):
-    """One chat line: '[badge] Author: original → translation'.
+    """One chat message with the translation on a second line.
 
     Supports in-place update of the translation when a streaming update with the
     same msg_id arrives (original shown first, translation filled in later).
@@ -178,7 +158,6 @@ class _MessageRow(Gtk.Box):
         self._font_px = font_px
         self._theme = theme
         self._msg = msg
-        self.channel = msg.original.channel  # used by the filter bar
         self._label = Gtk.Label()
         self._label.set_xalign(0.0)
         self._label.set_wrap(True)
@@ -202,21 +181,19 @@ class _MessageRow(Gtk.Box):
         ts = cm.timestamp or ""
         time_part = ts.split(" ", 1)[-1] if " " in ts else ts
         short_time = ":".join(time_part.split(":")[:2])
-        stamp = (
-            f'<span foreground="{theme.timestamp_color}">{esc(short_time)} </span>'
-            if short_time
-            else ""
-        )
+        stamp = f'<span foreground="{theme.timestamp_color}">{esc(short_time)} </span>' if short_time else ""
 
-        head = (
-            f'{stamp}<span foreground="{color}">'
-            f"{esc(badge)} <b>{author}</b>:</span>"
-        )
-        if msg.translation and msg.translation.success and msg.translation.translated:
+        head = f'{stamp}<span foreground="{color}">{esc(badge)} <b>{author}</b>:</span>'
+        if (
+            msg.translation
+            and msg.translation.success
+            and msg.translation.translated.strip()
+            and msg.translation.translated != cm.text
+        ):
             translated = esc(msg.translation.translated)
             body = (
                 f'<span foreground="{theme.original_color}"> {original}</span>'
-                f'<span foreground="{theme.translation_color}"> → {translated}</span>'
+                f'\n<span foreground="{theme.translation_color}">   → {translated}</span>'
             )
         else:
             # No translation (yet) — channel color, like the Windows overlay.
@@ -243,11 +220,10 @@ class ChatOverlayGtk:
         self._translator: TranslatorService | None = None
         self._reply_lang = "EN"
         self._rows: dict[int, _MessageRow] = {}  # msg_id → row (streaming updates)
-        self._row_order: list[int] = []          # insertion order for trimming
+        self._row_order: list[int] = []  # insertion order for trimming
         self._margin_top: int = 0
         self._margin_left: int = 0
         self._drag_start: tuple[int, int] = (0, 0)
-        self._active_filter: str = "All"
         self._pending: list[TranslatedMessage] = []  # queued before window build
         self._cur_w: int = 0
         self._cur_h: int = 0
@@ -310,11 +286,6 @@ class ChatOverlayGtk:
         self._rows[msg.msg_id] = row
         self._row_order.append(msg.msg_id)
         self._list.append(row)
-        # Respect the active filter for newly-arrived messages.
-        if self._active_filter != "All":
-            allowed = _FILTER_CHANNELS.get(self._active_filter, set(Channel))
-            row.set_visible(row.channel in allowed)
-
         # Trim oldest rows beyond the cap.
         while len(self._row_order) > _MAX_ROWS:
             old_id = self._row_order.pop(0)
@@ -443,12 +414,9 @@ class ChatOverlayGtk:
 
         css = Gtk.CssProvider()
         css.load_from_data(
-            b".bc-ghost { background-color: rgba(153,204,255,0.18);"
-            b" border: 2px solid #99ccff; border-radius: 6px; }"
+            b".bc-ghost { background-color: rgba(153,204,255,0.18); border: 2px solid #99ccff; border-radius: 6px; }"
         )
-        Gtk.StyleContext.add_provider_for_display(
-            ghost.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+        Gtk.StyleContext.add_provider_for_display(ghost.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         ghost.present()
         return ghost
 
@@ -471,9 +439,11 @@ class ChatOverlayGtk:
                 mon_w, mon_h = geo.width, geo.height
                 # If stored position keeps the window fully on this monitor, use
                 # it; otherwise center.
-                if (0 <= stored_left <= max(0, mon_w - width)
-                        and 0 <= stored_top <= max(0, mon_h - height)
-                        and (stored_top or stored_left)):
+                if (
+                    0 <= stored_left <= max(0, mon_w - width)
+                    and 0 <= stored_top <= max(0, mon_h - height)
+                    and (stored_top or stored_left)
+                ):
                     return stored_top, stored_left
                 center_left = max(0, (mon_w - width) // 2)
                 center_top = max(0, (mon_h - height) // 2)
@@ -609,9 +579,7 @@ class ChatOverlayGtk:
                 return
             # Create the ghost lazily on first real movement.
             if self._ghost is None:
-                self._ghost = self._make_ghost(
-                    self._cur_w, self._cur_h, self._drag_start[0], self._drag_start[1]
-                )
+                self._ghost = self._make_ghost(self._cur_w, self._cur_h, self._drag_start[0], self._drag_start[1])
                 bar.set_cursor_from_name("grabbing")
             st, sl = self._drag_start
             top = max(0, st + int(oy))
@@ -705,7 +673,6 @@ class ChatOverlayGtk:
         self._last_reply_text: str = ""
 
         root.append(bar)
-        root.append(self._build_filter_bar())
         root.append(self._scroller)
         root.append(reply_row)
         root.append(result_row)
@@ -813,9 +780,12 @@ class ChatOverlayGtk:
         self._win = win
         self.apply_appearance()
         import logging
+
         logging.getLogger(__name__).info(
             "overlay geometry: size=%dx%d (centered, no anchors) opacity=%.2f",
-            width, height, opacity,
+            width,
+            height,
+            opacity,
         )
         win.present()
 
@@ -897,11 +867,6 @@ class ChatOverlayGtk:
         self._copy_btn.set_tooltip_text(tr("overlay.reply.copy"))
         if self._grip is not None:
             self._grip.set_tooltip_text(tr("overlay.resize_hint"))
-        self._update_filter_labels()
-
-    def _update_filter_labels(self) -> None:
-        for name, btn in getattr(self, "_filter_buttons", {}).items():
-            btn.set_label(tr(_FILTER_LABELS[name]))
 
     def apply_appearance(self) -> None:
         """(Re)build the overlay CSS from current config — opacity, font size.
@@ -920,82 +885,39 @@ class ChatOverlayGtk:
         # Text shadow only helps on dark backgrounds; drop it for light themes.
         luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
         shadow = "text-shadow: 0 1px 2px rgba(0,0,0,0.9);" if luma < 128 else ""
-        self._css_provider.load_from_data((
-            f"window.bc-window {{ background-color: transparent; }}"
-            f".bc-root {{ background-color: rgba({r},{g},{b},{opacity:.3f}); padding: 6px;"
-            f" border-radius: {theme.corner_radius}px;{font_css} }}"
-            f".bc-bar {{ color: #b3b3b3; }}"
-            f".bc-filter button {{ padding: 0 6px; min-height: 0; font-size: {max(8, font_px - 2)}px;"
-            f" background: rgba(40,40,40,0.6); color: #999999; border: 1px solid #555555;"
-            f" border-radius: 3px; box-shadow: none; }}"
-            f".bc-filter button:hover {{ color: #cccccc; border-color: #888888; }}"
-            f".bc-filter button:checked {{ background: rgba(80,80,80,0.8);"
-            f" color: {theme.translation_color}; border-color: {theme.translation_color}; }}"
-            f".bc-chat {{ padding: 4px; }}"
-            f".bc-chat label {{ {shadow} }}"
-            f".bc-grip {{ color: #888888; }}"
-            f".bc-wow {{ font-size: {max(8, font_px - 2)}px; padding: 0 4px; color: #888888; }}"
-            f".bc-wow-ok {{ color: {theme.tl_on_color}; }}"
-            f".bc-wow-search {{ color: {theme.translation_color}; }}"
-            f".bc-wow-off {{ color: #888888; }}"
-            # Title-bar controls, ported from the PyQt overlay stylesheets.
-            f".bc-bar button {{ padding: 0 6px; min-height: 0; font-size: {max(8, font_px - 2)}px;"
-            f" border-radius: 3px; box-shadow: none; font-weight: bold; }}"
-            f".bc-tl {{ background: {dim(theme.tl_off_color, 0.4)}; color: {theme.tl_off_color};"
-            f" border: 1px solid {theme.tl_off_color}; }}"
-            f".bc-tl:hover {{ background: {dim(theme.tl_off_color, 0.55)}; }}"
-            f".bc-tl:checked {{ background: {dim(theme.tl_on_color, 0.4)}; color: {theme.tl_on_color};"
-            f" border-color: {theme.tl_on_color}; }}"
-            f".bc-tl:checked:hover {{ background: {dim(theme.tl_on_color, 0.55)}; }}"
-            f".bc-tool {{ background: rgba(60,60,60,0.8); color: {theme.tool_color}; border: 1px solid #555555; }}"
-            f".bc-tool:hover {{ color: {theme.translation_color}; border-color: {theme.translation_color}; }}"
-            f".bc-close {{ background: {dim(theme.close_color, 0.4)}; color: {theme.close_color};"
-            f" border: 1px solid {theme.close_color}; }}"
-            f".bc-close:hover {{ background: {dim(theme.close_color, 0.55)}; }}"
-            f".bc-reply entry {{ font-size: {font_px}px; }}"
-        ).encode())
+        self._css_provider.load_from_data(
+            (
+                f"window.bc-window {{ background-color: transparent; }}"
+                f".bc-root {{ background-color: rgba({r},{g},{b},{opacity:.3f}); padding: 6px;"
+                f" border-radius: {theme.corner_radius}px;{font_css} }}"
+                f".bc-bar {{ color: #b3b3b3; }}"
+                f".bc-chat {{ padding: 4px; }}"
+                f".bc-chat label {{ {shadow} }}"
+                f".bc-grip {{ color: #888888; }}"
+                f".bc-wow {{ font-size: {max(8, font_px - 2)}px; padding: 0 4px; color: #888888; }}"
+                f".bc-wow-ok {{ color: {theme.tl_on_color}; }}"
+                f".bc-wow-search {{ color: {theme.translation_color}; }}"
+                f".bc-wow-off {{ color: #888888; }}"
+                # Title-bar controls, ported from the PyQt overlay stylesheets.
+                f".bc-bar button {{ padding: 0 6px; min-height: 0; font-size: {max(8, font_px - 2)}px;"
+                f" border-radius: 3px; box-shadow: none; font-weight: bold; }}"
+                f".bc-tl {{ background: {dim(theme.tl_off_color, 0.4)}; color: {theme.tl_off_color};"
+                f" border: 1px solid {theme.tl_off_color}; }}"
+                f".bc-tl:hover {{ background: {dim(theme.tl_off_color, 0.55)}; }}"
+                f".bc-tl:checked {{ background: {dim(theme.tl_on_color, 0.4)}; color: {theme.tl_on_color};"
+                f" border-color: {theme.tl_on_color}; }}"
+                f".bc-tl:checked:hover {{ background: {dim(theme.tl_on_color, 0.55)}; }}"
+                f".bc-tool {{ background: rgba(60,60,60,0.8); color: {theme.tool_color}; border: 1px solid #555555; }}"
+                f".bc-tool:hover {{ color: {theme.translation_color}; border-color: {theme.translation_color}; }}"
+                f".bc-close {{ background: {dim(theme.close_color, 0.4)}; color: {theme.close_color};"
+                f" border: 1px solid {theme.close_color}; }}"
+                f".bc-close:hover {{ background: {dim(theme.close_color, 0.55)}; }}"
+                f".bc-reply entry {{ font-size: {font_px}px; }}"
+            ).encode()
+        )
         # Restyle already-visible messages so theme changes apply instantly.
         for row in self._rows.values():
             row.restyle(font_px, theme)
-
-    def _build_filter_bar(self) -> Gtk.Widget:
-        # Horizontal scroller so the tabs don't force the overlay wider.
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
-        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
-        bar.add_css_class("bc-filter")
-        self._filter_buttons: dict[str, Gtk.ToggleButton] = {}
-        first: Gtk.ToggleButton | None = None
-        for name in _FILTER_ORDER:
-            btn = Gtk.ToggleButton(label=tr(_FILTER_LABELS[name]))
-            if first is None:
-                first = btn
-            else:
-                btn.set_group(first)  # radio behavior: only one active
-            btn.set_active(name == self._active_filter)
-            btn.connect("toggled", self._on_filter_toggled, name)
-            btn.set_cursor_from_name("pointer")
-            self._filter_buttons[name] = btn
-            bar.append(btn)
-        scroller.set_child(bar)
-        return scroller
-
-    def _on_filter_toggled(self, btn: Gtk.ToggleButton, name: str) -> None:
-        if not btn.get_active():
-            return  # only react to the newly-activated button
-        self._active_filter = name
-        self._apply_filter()
-
-    def _apply_filter(self) -> None:
-        if self._list is None:
-            return
-        allowed = _FILTER_CHANNELS.get(self._active_filter, set(Channel))
-        child = self._list.get_first_child()
-        while child is not None:
-            if isinstance(child, _MessageRow):
-                child.set_visible(child.channel in allowed)
-            child = child.get_next_sibling()
-        self._scroll_to_bottom()
 
     def _on_translate_toggled(self, btn: Gtk.ToggleButton) -> None:
         active = btn.get_active()
@@ -1011,13 +933,9 @@ class ChatOverlayGtk:
         if self._reply_status is not None:
             if getattr(self, "_result_row", None) is not None:
                 self._result_row.set_visible(True)
-            self._reply_status.set_markup(
-                f'<span foreground="#cccc66">{tr("overlay.reply.translating")}</span>'
-            )
+            self._reply_status.set_markup(f'<span foreground="#cccc66">{tr("overlay.reply.translating")}</span>')
         # Translate off the GTK main thread so the UI doesn't freeze.
-        threading.Thread(
-            target=self._translate_reply_worker, args=(text,), daemon=True
-        ).start()
+        threading.Thread(target=self._translate_reply_worker, args=(text,), daemon=True).start()
 
     def _translate_reply_worker(self, text: str) -> None:
         result_text = text
@@ -1044,17 +962,17 @@ class ChatOverlayGtk:
         clipboard = self._copy_btn.get_clipboard()
         clipboard.set(self._last_reply_text)
         self._copy_btn.set_label(tr("overlay.reply.copied"))
+
         def _reset() -> bool:
             self._copy_btn.set_label(tr("overlay.reply.copy"))
             return False
+
         GLib.timeout_add_seconds(1, _reset)
 
     def _show_reply_result(self, result_text: str, ok: bool) -> bool:
         if self._reply_status is not None:
             color = "#99ff99" if ok else "#ff8080"
-            self._reply_status.set_markup(
-                f'<span foreground="{color}">{GLib.markup_escape_text(result_text)}</span>'
-            )
+            self._reply_status.set_markup(f'<span foreground="{color}">{GLib.markup_escape_text(result_text)}</span>')
         if ok:
             self._last_reply_text = result_text
             if getattr(self, "_copy_btn", None) is not None:

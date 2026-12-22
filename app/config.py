@@ -243,7 +243,7 @@ class ChannelToggle:
     """One switch in the settings window, and everything that depends on it.
 
     Four separate hand-written copies of this mapping used to exist — the two
-    settings dialogs, the two entry points, and the overlay's filter tabs — and
+    settings dialogs and the two entry points — and
     every one of them drifted. Yell had a row on Linux and none on Windows;
     Custom and Emote had rows on Windows and none on Linux; and once both got
     rows, Yell was still read by nobody, because Say quietly enabled it. A
@@ -257,40 +257,22 @@ class ChannelToggle:
     label: str
     #: Names of the parser channels this switch turns on.
     channels: tuple[str, ...]
-    #: Filter tab in the overlay that shows them.
-    tab: str
 
 
 CHANNEL_TOGGLES: tuple[ChannelToggle, ...] = (
-    ChannelToggle("channels_party", "settings.ch.party", ("PARTY", "PARTY_LEADER"), "Party"),
-    ChannelToggle("channels_raid", "settings.ch.raid", ("RAID", "RAID_LEADER", "RAID_WARNING"), "Raid"),
-    ChannelToggle("channels_guild", "settings.ch.guild", ("GUILD", "OFFICER"), "Guild"),
-    ChannelToggle("channels_say", "settings.ch.say", ("SAY",), "Say"),
-    ChannelToggle("channels_yell", "settings.ch.yell", ("YELL",), "Say"),
-    ChannelToggle("channels_whisper", "settings.ch.whisper", ("WHISPER_FROM", "WHISPER_TO"), "Whisper"),
-    ChannelToggle("channels_instance", "settings.ch.instance", ("INSTANCE", "INSTANCE_LEADER"), "Instance"),
-    ChannelToggle("channels_trade", "settings.ch.trade", ("TRADE",), "Trade"),
-    ChannelToggle("channels_general", "settings.ch.general", ("GENERAL",), "General"),
-    ChannelToggle("channels_services", "settings.ch.services", ("SERVICES",), "Services"),
-    ChannelToggle("channels_lfg", "settings.ch.lfg", ("LOOKING_FOR_GROUP",), "LookingForGroup"),
-    ChannelToggle("channels_custom", "settings.ch.custom", ("CUSTOM",), "Custom"),
-    ChannelToggle("channels_emote", "settings.ch.emote", ("EMOTE",), "Emote"),
-)
-
-
-#: Tabs whose string-table key is not simply the lower-cased name.
-_FILTER_KEYS = {"LookingForGroup": "lfg"}
-
-#: The overlay's filter tabs, in the order they are drawn, paired with the
-#: string-table key for each label. Derived from CHANNEL_TOGGLES rather than
-#: written out again: both overlays had their own hand-written copy, the Qt one
-#: was missing Custom and Emote, and the GTK one showed the tab names in English
-#: whatever language the interface was in.
-FILTER_TABS: tuple[tuple[str, str], ...] = (
-    ("All", "overlay.filter.all"),
-    *dict.fromkeys(
-        (toggle.tab, "overlay.filter." + _FILTER_KEYS.get(toggle.tab, toggle.tab.lower())) for toggle in CHANNEL_TOGGLES
-    ),
+    ChannelToggle("channels_party", "settings.ch.party", ("PARTY", "PARTY_LEADER")),
+    ChannelToggle("channels_raid", "settings.ch.raid", ("RAID", "RAID_LEADER", "RAID_WARNING")),
+    ChannelToggle("channels_guild", "settings.ch.guild", ("GUILD", "OFFICER")),
+    ChannelToggle("channels_say", "settings.ch.say", ("SAY",)),
+    ChannelToggle("channels_yell", "settings.ch.yell", ("YELL",)),
+    ChannelToggle("channels_whisper", "settings.ch.whisper", ("WHISPER_FROM", "WHISPER_TO")),
+    ChannelToggle("channels_instance", "settings.ch.instance", ("INSTANCE", "INSTANCE_LEADER")),
+    ChannelToggle("channels_trade", "settings.ch.trade", ("TRADE",)),
+    ChannelToggle("channels_general", "settings.ch.general", ("GENERAL",)),
+    ChannelToggle("channels_services", "settings.ch.services", ("SERVICES",)),
+    ChannelToggle("channels_lfg", "settings.ch.lfg", ("LOOKING_FOR_GROUP",)),
+    ChannelToggle("channels_custom", "settings.ch.custom", ("CUSTOM",)),
+    ChannelToggle("channels_emote", "settings.ch.emote", ("EMOTE",)),
 )
 
 
@@ -303,16 +285,6 @@ def enabled_channels(config: AppConfig) -> set:
         if getattr(config, toggle.field):
             enabled |= {Channel[name] for name in toggle.channels}
     return enabled
-
-
-def enabled_filter_tabs(config: AppConfig) -> set[str]:
-    """The overlay filter tabs for the live source.
-
-    Hard OCR-only (decision #21): the screen source is not filtered by the
-    channel toggles, so every channel can arrive and every channel gets its tab.
-    """
-    del config  # toggles do not narrow the tab set while OCR is the only path
-    return {toggle.tab for toggle in CHANNEL_TOGGLES}
 
 
 def _migrate_gigachat_credential(data: dict) -> None:

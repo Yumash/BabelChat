@@ -1,5 +1,19 @@
 local ADDON_NAME, addonTable = ...
 addonTable.SlangDict = {
+    -- Spellbook and travel shorthand.
+    ["spellbook"] = {
+        enUS = "Spellbook", ruRU = "Книга заклинаний",
+        esES = "Libro de hechizos", esMX = "Libro de hechizos", deDE = "Zauberbuch",
+        frFR = "Grimoire", itIT = "Libro delle magie", ptBR = "Grimório",
+        koKR = "마법책", zhCN = "法术书", zhTW = "法術書",
+        plPL = "Księga zaklęć", svSE = "Trollformelsbok", noNO = "Tryllebok",
+    },
+    ["teleport"] = {
+        enUS = "Teleport", ruRU = "Телепорт",
+        esES = "Teletransporte", esMX = "Teletransporte", deDE = "Teleportation", frFR = "Téléportation",
+        itIT = "Teletrasporto", ptBR = "Teleporte", koKR = "순간이동", zhCN = "传送", zhTW = "傳送",
+        plPL = "Teleportacja", svSE = "Teleportering", noNO = "Teleportering",
+    },
     -- ── Chat shortcuts / Сокращения в чате ──
     ["rdy"] = {
         esES = "Listo", esMX = "Listo", enUS = "Ready", deDE = "Bereit",
@@ -304,3 +318,5 @@ addonTable.SlangDict = {
         plPL = "Lecimy", svSE = "Kör", noNO = "Kjør"
     },
 }
+
+addonTable.SlangDict["spell book"] = addonTable.SlangDict["spellbook"]

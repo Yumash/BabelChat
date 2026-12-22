@@ -16,21 +16,15 @@ wtb gilded crest, cod
 `wtb`, `gilded` and `crest` are tinted; the tooltip over `wtb` reads "wtb = Buy".
 The line keeps its own words — nothing is written after it.
 
-**436 terms in 14 languages**, plus every zone and item-set name from LibBabble.
+**438 terms in 14 languages**, plus every zone and item-set name from LibBabble.
 The language comes from your WoW client, so a Russian client glosses in Russian.
 
 ## With the companion app
 
-For whole sentences rather than terms, run the free companion app from
-<https://github.com/Yumash/BabelChat>. It reads this addon's chat buffer out of
-the game's memory and shows translations in an overlay above WoW — reading
-only, no injection, no automation. That describes it; it is not a permission
-from Blizzard. The README there says what it does to the game and what we can't
-promise — read it first. The addon on its own needs none of it.
-
-While the app is running the addon stays quiet, so the same message is not
-answered twice in different words. Turn on "show the gloss even when the app is
-running" in `/babel config` if you want both.
+The [companion app](https://github.com/Yumash/BabelChat/releases) reads a selected
+chat area and translates whole messages in a desktop overlay. The download link
+is also in `/babel config`. Use `/babel off` while using the overlay and
+`/babel on` to return to the in-game glossary.
 
 ## Commands
 
@@ -39,7 +33,7 @@ running" in `/babel config` if you want both.
 | `/babel` | help |
 | `/babel config` | settings panel |
 | `/babel on` / `off` | glossary on or off |
-| `/babel test` | try it on a sample message |
+| `/babel test [text]` | try the glossary on a sample or your own text |
 | `/babel companion` | companion buffer status |
 
 ## Credits

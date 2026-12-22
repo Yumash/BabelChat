@@ -17,6 +17,7 @@ widget toolkit and is tested through the pipeline like any other part of it.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -113,13 +114,12 @@ def run_translation(
     cache: TranslationCache,
     translator: TranslatorService,
     msg_id: int,
-) -> list[TranslatedMessage]:
-    """Translate one line and return the messages to show, in emission order.
+) -> Iterator[TranslatedMessage]:
+    """Yield the original before doing any provider work.
 
     The first is the original, shown at once; the second, when there is one,
     replaces it by `msg_id`. An instant answer (phrasebook, cache) is a single
-    message. Nothing comes back when the translator finds the line is already
-    in the player's own language: the caller has already shown the original.
+    message. Translation may be skipped for text in the player's own language.
     """
     target_lang = config.target_lang
 
@@ -127,22 +127,16 @@ def run_translation(
     # that would fail MIN_TEXT_LENGTH in the detector)
     abbrev_hit = phrasebook_abbrev(cleaned_text, target_lang)
     if abbrev_hit is not None:
-        return [
-            _phrase_hit(
-                msg,
-                cleaned_text,
-                abbrev_hit,
-                "",  # too short to detect; the phrasebook knows the pair
-                target_lang,
-            )
-        ]
+        yield _phrase_hit(msg, cleaned_text, abbrev_hit, "", target_lang)
+        return
 
     source_lang = ""
     detected = detector.detect(cleaned_text)
     if detected is None:
         # Own language or skip-phrase — emit without translation
         logger.debug("Skip (own lang / skip-phrase): %r", cleaned_text[:_LOG_PREVIEW])
-        return [TranslatedMessage(original=msg, translation=None)]
+        yield TranslatedMessage(original=msg, translation=None)
+        return
 
     # UNKNOWN = lingua couldn't determine, let DeepL auto-detect
     if detected == ChatLanguageDetector.UNKNOWN:
@@ -164,12 +158,25 @@ def run_translation(
     # Check phrasebook (instant, no API call)
     phrasebook_hit = phrasebook_lookup(cleaned_text, source_lang, target_lang)
     if phrasebook_hit is not None:
-        return [_phrase_hit(msg, cleaned_text, phrasebook_hit, source_lang, target_lang)]
+        yield _phrase_hit(msg, cleaned_text, phrasebook_hit, source_lang, target_lang)
+        return
 
-    # Check cache
-    cached = cache.get(cleaned_text, source_lang, target_lang)
+    cache_source = source_lang or f"AUTO:{_language_code(config.own_language)}"
+    cached = cache.get(cleaned_text, cache_source, target_lang)
     if cached is not None:
-        return [_phrase_hit(msg, cleaned_text, cached, source_lang, target_lang)]
+        yield _phrase_hit(msg, cleaned_text, cached, source_lang, target_lang)
+        return
+
+    yield TranslatedMessage(original=msg, translation=None, source_lang=source_lang, msg_id=msg_id)
+
+    # Another occurrence may have been translated while this one was queued.
+    cached = cache.get(cleaned_text, cache_source, target_lang)
+    if cached is not None:
+        hit = _phrase_hit(msg, cleaned_text, cached, source_lang, target_lang)
+        hit.msg_id = msg_id
+        hit.is_update = True
+        yield hit
+        return
 
     # Strip URLs, WoW markers before translation
     text_to_translate, replacements = strip_for_translation(cleaned_text)
@@ -186,9 +193,7 @@ def run_translation(
         logger.debug("WoW terms expanded: %r → %r", text_to_translate[:_LOG_PREVIEW], wow_expanded[:_LOG_PREVIEW])
         text_to_translate = wow_expanded
 
-    shown = TranslatedMessage(original=msg, translation=None, source_lang=source_lang, msg_id=msg_id)
-
-    # Translate via API (this blocks — called from the source's thread)
+    # Translate via API when the caller resumes the stream.
     src_display = source_lang or "auto"
     # Provider name, not "DeepL": the chain has four backends now.
     logger.debug("Translating %s→%s: %r", src_display, target_lang, text_to_translate[:_LOG_PREVIEW])
@@ -210,7 +215,7 @@ def run_translation(
     own_deepl = _language_code(config.own_language)
     if result.success and not source_lang and result.source_lang == own_deepl:
         logger.debug("Translator detected own lang (%s), skipping: %r", own_deepl, cleaned_text[:_LOG_PREVIEW])
-        return [shown]  # original already emitted above
+        return
 
     # Restore preserved tokens in translated text
     if result.success and replacements:
@@ -223,12 +228,7 @@ def run_translation(
             success=True,
         )
 
-    # Cache successful translations (use DeepL-detected source if auto)
     if result.success:
-        cache_src = source_lang or result.source_lang
-        cache.put(cleaned_text, cache_src, target_lang, result.translated)
+        cache.put(cleaned_text, cache_source, target_lang, result.translated)
 
-    return [
-        shown,
-        TranslatedMessage(original=msg, translation=result, source_lang=source_lang, msg_id=msg_id, is_update=True),
-    ]
+    yield TranslatedMessage(original=msg, translation=result, source_lang=source_lang, msg_id=msg_id, is_update=True)

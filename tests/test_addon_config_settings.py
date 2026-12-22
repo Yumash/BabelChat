@@ -112,6 +112,16 @@ def test_a_missing_settings_table_is_survivable(core):
     assert core.addon_table.MigrateSettingKeys("not a table") == 0
 
 
+@pytest.mark.parametrize(("old_mode", "expected"), [("auto", False), ("always", True), ("manual", True)])
+def test_legacy_companion_preference_becomes_a_manual_dictionary_choice(core, old_mode, expected):
+    core.lua.execute("BabelChatDB.dict = { enabled = true }; BabelChatDB.companion = { enabled = true }")
+    core.lua.globals().BabelChatDB.dict.mode = old_mode
+    settings = core.addon_table.InitialiseSavedVariables()
+    assert settings.dict.enabled is expected
+    settings.dict.enabled = True
+    assert core.addon_table.InitialiseSavedVariables().dict.enabled is True
+
+
 def test_every_renamed_key_is_covered(core):
     renames = dict(core.addon_table.SETTING_RENAMES)
     assert renames == RENAMED
@@ -253,11 +263,18 @@ def built_frames(harness):
     return list(harness.lua.globals()._frames.values())
 
 
+def test_options_offers_a_companion_download_instead_of_a_buffer_toggle(panel):
+    frames = {frame.name: frame for frame in built_frames(panel) if frame.name}
+    assert frames["WCT_CompanionDownload"].text == "https://github.com/Yumash/BabelChat/releases"
+    assert "WCT_CompEnableCB" not in frames
+    assert "WCT_AlwaysGlossCB" not in frames
+
+
 def checkbox_keys(harness) -> set[str]:
     """The category toggles the panel actually created, by their setting key."""
     prefix = "WCT_CB_"
     return {
-        frame.name[len(prefix):]
+        frame.name[len(prefix) :]
         for frame in built_frames(harness)
         if frame.name and str(frame.name).startswith(prefix)
     }
@@ -403,8 +420,6 @@ def test_every_section_uses_the_shared_gap():
     assert literal_gaps == [], f"a section still hardcodes its gap: {literal_gaps}"
 
 
-
-
 # ── which language the gloss speaks ──────────────────────────────────────────
 
 
@@ -480,7 +495,7 @@ def test_the_rename_runs_before_the_defaults_are_filled_in():
     harness.addon_table.L = lua.eval("setmetatable({}, {__index = function(_, k) return k end})")
     harness.load("Core.lua")
     lua.globals().BabelChatDB = lua.eval(
-        '{ dict = { settings = { showMazz = false, showComercio = false, showSocial = true } } }'
+        "{ dict = { settings = { showMazz = false, showComercio = false, showSocial = true } } }"
     )
 
     harness.addon_table.InitialiseSavedVariables()
@@ -512,9 +527,23 @@ def category_labels(locale: str) -> dict[str, str]:
     table = harness.addon_table.L
     return {
         str(key): str(table[key])
-        for key in ("CAT_DUNGEONS", "CAT_SOCIAL", "CAT_CLASSES", "CAT_ROLES", "CAT_STATS",
-                    "CAT_PROFESSIONS", "CAT_COMBAT", "CAT_TRADE", "CAT_GROUPS", "CAT_GUILD",
-                    "CAT_STATUS", "CAT_SLANG", "CAT_ENDGAME", "CAT_ZONES", "CAT_SETS")
+        for key in (
+            "CAT_DUNGEONS",
+            "CAT_SOCIAL",
+            "CAT_CLASSES",
+            "CAT_ROLES",
+            "CAT_STATS",
+            "CAT_PROFESSIONS",
+            "CAT_COMBAT",
+            "CAT_TRADE",
+            "CAT_GROUPS",
+            "CAT_GUILD",
+            "CAT_STATUS",
+            "CAT_SLANG",
+            "CAT_ENDGAME",
+            "CAT_ZONES",
+            "CAT_SETS",
+        )
         if table[key] is not None
     }
 

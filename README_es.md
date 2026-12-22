@@ -45,8 +45,8 @@ Frases comunes como "gg", "ty", "ready?", "pull" se traducen al instante desde u
 - **Overlay inteligente** — tema oscuro WoW, colores de canal, transparente al clic, arrastrable
 - **Traducción bidireccional** — traduce chat entrante Y compone mensajes salientes en cualquier idioma
 - **Frasario integrado** — 53 frases + 75 abreviaturas gaming sin API
-- **Glosario WoW** — 436 términos gaming (lfm, wts, dps, tank, etc.) en 14 idiomas
-- **Filtros de canal** — Grupo, Banda, Hermandad, Decir, Grito, Susurro, Mazmorra, Comercio, General, Servicios, Buscar grupo, Canales propios, Emotes
+- **Glosario WoW** — 438 términos gaming (lfm, wts, dps, tank, etc.) en 14 idiomas
+- **Una sola vista OCR** — elige la pestaña y los canales visibles en WoW.
 - **Cuatro proveedores de traducción** — GigaChat (el predeterminado), MyMemory, DeepL, Microsoft. Si el preferido falla o agota su cuota, el siguiente configurado toma el mensaje
 - **Caché de traducciones** — SQLite thread-safe + LRU, el mismo texto nunca se traduce dos veces
 - **Teclas de acceso rápido** — activa/desactiva sin salir del juego
@@ -173,9 +173,8 @@ pip install -r requirements.txt
 python -m app.main_gtk
 ```
 
-El addon no escribe su buffer en memoria hasta que actives el acompañante: en
-WoW, `/babel config` → **App Acompañante** → marca la casilla. Sin ella el
-diccionario del juego funciona y el overlay se queda vacío.
+La app lee la zona de chat seleccionada en sus ajustes. En `/babel config`
+puedes activar el glosario o copiar el enlace de descarga de la app.
 
 ### Addon WoW (manual)
 
@@ -183,14 +182,14 @@ Copia `addon/BabelChat/` a `World of Warcraft/_retail_/Interface/AddOns/BabelCha
 
 ## Glosario WoW
 
-BabelChat incluye un diccionario de **436 términos gaming** en **14 idiomas**:
+BabelChat incluye un diccionario de **438 términos gaming** en **14 idiomas**:
 
 | Categoría        | Ejemplos                             | Cantidad |
 | ---------------- | ------------------------------------ | -------- |
 | Social           | ty, thx, np, gj, lol, gg, brb, omw   | 83       |
 | Banda y mazmorra | trash, wipe, nerf, ninja, boe, cd    | 63       |
 | Clases y specs   | warrior, dk, ret, bm, disc, resto    | 59       |
-| Jerga            | glhf, copium, pug, brez, kite, diff  | 49       |
+| Jerga            | glhf, copium, pug, brez, kite, diff  | 51       |
 | Combate          | aggro, aoe, cc, dps, heal, tank, dot | 39       |
 | Grupos           | lfm, lf1m, lf2m, premade             | 36       |
 | Contenido final  | delve, keystone, affix, warband, ksm | 26       |
@@ -209,9 +208,8 @@ Los términos que el diccionario conoce se resaltan en la línea del chat — tr
 como máximo por línea, los tres primeros del mensaje. La línea conserva sus
 palabras: el significado aparece en la sugerencia al pasar el cursor sobre un
 término (o al hacer clic), así que no se añade nada después de lo escrito y
-copiar el chat da exactamente eso. Mientras la app acompañante está en marcha
-el addon se calla y deja hablar al overlay, para que un mismo mensaje no se
-traduzca dos veces con palabras distintas.
+copiar el chat da exactamente eso. Usa `/babel off` para apagar el glosario del
+juego mientras utilizas el overlay.
 
 ### Contribuir términos
 
@@ -314,7 +312,7 @@ Proyecto creado por tres autores:
 
 | Componente                                                                     | Autor               | Apoyar                                                  |
 | ------------------------------------------------------------------------------ | ------------------- | ------------------------------------------------------- |
-| **Origen del glosario** — 314 de los 436 términos y la idea de glosar el chat  | **Pirson**          | [Buy Me a Coffee](https://buymeacoffee.com/franciscorb) |
+| **Origen del glosario** — 314 de los 438 términos y la idea de glosar el chat  | **Pirson**          | [Buy Me a Coffee](https://buymeacoffee.com/franciscorb) |
 | **App acompañante** — overlay, proveedores de traducción, lectura de memoria, streaming | **Andrey Yumashev** | [Donate](https://yumatech.ru/donate/)          |
 
 ## Documentación

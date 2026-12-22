@@ -7,7 +7,7 @@ import sys
 from collections.abc import Callable
 
 from PyQt6.QtCore import QPoint, Qt, QThreadPool, QTimer, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
+from PyQt6.QtGui import QColor, QTextBlock, QTextBlockFormat, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import (
     QApplication,
     QWidget,
@@ -19,12 +19,10 @@ from app.i18n import tr
 from app.overlay_frameless import _MIN_HEIGHT, _MIN_WIDTH, FramelessDragResizeMixin
 from app.overlay_reply import ReplyDialog, ReplyPanelMixin
 from app.overlay_widgets import (
-    _FILTER_CHANNELS,
     CHANNEL_COLORS,
     CHANNEL_PREFIXES,
     TRANSLATION_COLOR,
 )
-from app.parser import Channel
 from app.pipeline import TranslatedMessage
 from app.translator import TranslatorService
 from app.translators.base import FAILURE
@@ -37,7 +35,6 @@ _MINIMIZE_WIDTH = 180  # Width when overlay is minimized to title bar
 _MINIMIZE_HEIGHT = 32  # Height when overlay is minimized to title bar
 _WOW_STATUS_INTERVAL = 2000  # WoW connection status poll interval (ms)
 _COPIED_FLASH_MS = 2000  # Duration of "Copied!" flash label (ms)
-
 
 
 def _on_screen_y(widget: QWidget, wanted: int) -> int:
@@ -61,7 +58,6 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
     Features:
     - Always interactive (draggable, resizable, clickable)
     - WoW-native styling with channel colors
-    - Channel filter tabs
     - Auto-scroll with scrollback
     - Built-in mini-translator for outgoing messages
     """
@@ -73,7 +69,6 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._config = config
-        self._active_filter = "All"
         self._translation_enabled = True
         self._drag_pos: QPoint | None = None
         self._bg_opacity = config.overlay_opacity
@@ -82,6 +77,7 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
         self._target_lang = "EN"
         self._thread_pool = QThreadPool()
         self._messages: list[TranslatedMessage] = []
+        self._message_blocks: dict[int, QTextBlock] = {}
         self._max_messages = _MAX_MESSAGES
         self._minimized = False
         self._restored_size: tuple[int, int] | None = None
@@ -148,19 +144,19 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
     def _on_message(self, msg: TranslatedMessage) -> None:
         """Handle a new translated message on the GUI thread.
 
-        Supports streaming updates: if msg.is_update is True, replaces the
-        matching msg_id in _messages and re-renders the last message.
+        Streaming updates replace the message with the matching ID.
         """
         if msg.is_update and msg.msg_id:
-            # Find and replace the original message by msg_id
             for i in range(len(self._messages) - 1, -1, -1):
                 if self._messages[i].msg_id == msg.msg_id:
                     self._messages[i] = msg
+                    block = self._message_blocks.get(msg.msg_id)
+                    if block is not None:
+                        cursor = QTextCursor(block)
+                        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+                        cursor.removeSelectedText()
+                        self._render_message(msg, cursor)
                     break
-            # Re-render: update the last line in chat area
-            filter_channels = _FILTER_CHANNELS.get(self._active_filter, set(Channel))
-            if msg.original.channel in filter_channels:
-                self._update_last_message(msg)
             return
 
         self._messages.append(msg)
@@ -169,24 +165,30 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
             self._messages = self._messages[-self._max_messages :]
             self._rerender_chat()
             return
-        # Only render if it passes the current filter
-        filter_channels = _FILTER_CHANNELS.get(self._active_filter, set(Channel))
-        if msg.original.channel in filter_channels:
-            self._render_message(msg)
+        self._render_message(msg)
 
-    def _render_message(self, msg: TranslatedMessage) -> None:
-        """Render a single message into the chat area."""
+    def _render_message(self, msg: TranslatedMessage, cursor: QTextCursor | None = None) -> None:
+        """Render both visual lines of a message in one document block."""
         channel = msg.original.channel
 
         has_translation = (
             self._translation_enabled
             and msg.translation
             and msg.translation.success
+            and msg.translation.translated.strip()
             and msg.translation.translated != msg.original.text
         )
 
-        cursor = self._chat_area.textCursor()
-        cursor.movePosition(QTextCursor.MoveOperation.End)
+        scroll = self._chat_area.verticalScrollBar()
+        follow_tail = cursor is None or scroll.value() == scroll.maximum()
+        if cursor is None:
+            cursor = self._chat_area.textCursor()
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            block_format = QTextBlockFormat()
+            block_format.setBottomMargin(2)
+            cursor.insertBlock(block_format)
+        if msg.msg_id:
+            self._message_blocks[msg.msg_id] = cursor.block()
 
         # Channel color and prefix
         color = CHANNEL_COLORS.get(channel, "#FFFFFF")
@@ -199,8 +201,7 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
 
         # Timestamp in dim gray
         ts_fmt = QTextCharFormat()
-        ts_fmt.setForeground(QColor("#666666"))
-        cursor.insertText("\n")
+        ts_fmt.setForeground(QColor("#888888"))
         cursor.setCharFormat(ts_fmt)
         cursor.insertText(f"{short_time} ")
 
@@ -213,19 +214,18 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
         if has_translation:
             # Original text in gray (subdued)
             orig_fmt = QTextCharFormat()
-            orig_fmt.setForeground(QColor("#888888"))
+            orig_fmt.setForeground(QColor("#aaaaaa"))
             cursor.setCharFormat(orig_fmt)
-            cursor.insertText(msg.original.text)
+            cursor.insertText("\u2028".join(msg.original.text.splitlines()))
 
-            # Translation in gold
             tr_fmt = QTextCharFormat()
             tr_fmt.setForeground(QColor(TRANSLATION_COLOR))
             cursor.setCharFormat(tr_fmt)
-            cursor.insertText(f" → {msg.translation.translated}")
+            translated = "\u2028".join(msg.translation.translated.splitlines())
+            cursor.insertText(f"\u2028   → {translated}")
         else:
-            # No translation — show text in channel color
             cursor.setCharFormat(chan_fmt)
-            cursor.insertText(msg.original.text)
+            cursor.insertText("\u2028".join(msg.original.text.splitlines()))
 
             # When every provider declined, say so in three words rather than
             # leaving the line looking like an ordinary untranslated one. The
@@ -238,40 +238,15 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
                 cursor.setCharFormat(note_fmt)
                 cursor.insertText(f" — {tr('overlay.refused')}")
 
-        # Auto-scroll to bottom
-        self._chat_area.verticalScrollBar().setValue(self._chat_area.verticalScrollBar().maximum())
-
-    def _update_last_message(self, msg: TranslatedMessage) -> None:
-        """Update the last rendered message with translation (streaming).
-
-        Removes the last line from the chat area and re-renders it with
-        the translation attached.
-        """
-        cursor = self._chat_area.textCursor()
-        cursor.movePosition(QTextCursor.MoveOperation.End)
-        # Select from the last newline to the end
-        cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock, QTextCursor.MoveMode.KeepAnchor)
-        # Also select the preceding newline
-        cursor.movePosition(QTextCursor.MoveOperation.PreviousCharacter, QTextCursor.MoveMode.KeepAnchor)
-        cursor.removeSelectedText()
-        # Re-render the message (now with translation)
-        self._render_message(msg)
+        if follow_tail:
+            scroll.setValue(scroll.maximum())
 
     def _rerender_chat(self) -> None:
-        """Clear and re-render all messages matching the current filter."""
+        """Rebuild the feed after trimming history."""
+        self._message_blocks.clear()
         self._chat_area.clear()
-        filter_channels = _FILTER_CHANNELS.get(self._active_filter, set(Channel))
         for msg in self._messages:
-            if msg.original.channel in filter_channels:
-                self._render_message(msg)
-
-    def update_channel_filters(self, enabled: set[str]) -> None:
-        """Update which filter tabs are visible based on config channel settings."""
-        self._filter_bar.update_enabled_filters(enabled)
-
-    def _on_filter_changed(self, filter_name: str) -> None:
-        self._active_filter = filter_name
-        self._rerender_chat()
+            self._render_message(msg)
 
     def translate_clipboard(self) -> None:
         """Translate whatever is on the clipboard, from the global hotkey.
@@ -308,7 +283,6 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
             # Save current size, collapse
             self._restored_size = (self.width(), self.height())
             self._toolbar.hide()
-            self._filter_bar.hide()
             self._chat_area.hide()
             self._reply_panel.hide()
             if self._reply_dialog is not None:
@@ -339,7 +313,6 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
             # lands a hundred pixels too low.
             bottom = self.y() + self.height()
             self._toolbar.show()
-            self._filter_bar.show()
             self._chat_area.show()
             self._reply_panel.show()
             if self._reply_dialog is not None:
@@ -452,14 +425,11 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
         is written afresh on every action, so it arrives in the new language by
         itself, and relabelling it here would overwrite whatever it is saying.
         """
-        self._toggle_btn.setText(
-            tr("overlay.badge.on") if self._translation_enabled else tr("overlay.badge.off")
-        )
+        self._toggle_btn.setText(tr("overlay.badge.on") if self._translation_enabled else tr("overlay.badge.off"))
         self._settings_btn.setText(tr("overlay.settings"))
         self._opacity_label.setText(tr("overlay.opacity"))
         self._reply_input.setPlaceholderText(tr("overlay.reply.input_hint"))
         self._reply_copy_btn.setText(tr("overlay.reply.copy"))
-        self._filter_bar.apply_language()
         # The clipboard dialog is created on demand and then kept, so it
         # outlives the setting that was changed after it.
         if self._reply_dialog is not None:

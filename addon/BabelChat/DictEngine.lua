@@ -401,24 +401,15 @@ function addonTable.MasterDictSize()
     return count
 end
 
-function addonTable.ShouldSuppressGloss()
+local function GlossAllowed()
     local db = BabelChatDB
-    if not db or not db.dict then return false end
-    -- Two states, because "never" is what `dict.enabled = false` already means.
-    if db.dict.mode == "always" then return false end
-    return (db.companion and db.companion.enabled) == true
-end
-
-function addonTable.GlossAllowed(force)
-    local db = BabelChatDB
-    if type(db) ~= "table" or not db.dict or not db.dict.enabled then return false end
-    return force or not addonTable.ShouldSuppressGloss()
+    return type(db) == "table" and db.dict and db.dict.enabled
 end
 
 -- The terms a line would mark, once each and in message order:
 -- { term, key, cell, english }. Returns nil when the line is not marked.
-function addonTable.GlossEntries(text, force)
-    if type(text) ~= "string" or not addonTable.GlossAllowed(force) then return nil end
+function addonTable.GlossEntries(text)
+    if type(text) ~= "string" or not GlossAllowed() then return nil end
 
     local kept = Markable(text)
     if not kept then return nil end
@@ -449,16 +440,11 @@ end
 
 -- Returns (displayText, changed). `changed` is what the chat filter uses to
 -- decide whether to rewrite the line.
--- `force` skips the "stay quiet while the companion is running" rule. Only
--- /babel test passes it: a test that answers "no dictionary match" because the
--- addon is deliberately silent is telling the player the wrong thing, and the
--- one moment they are looking for an answer is the worst moment to be coy.
---
 -- The words of the message are not touched. Each marked term is wrapped in the
 -- gloss colour and a link of our own, so the line still reads — and is still
 -- read off the screen by the companion — as what the player typed.
-function addonTable.TranslateChat(text, force)
-    if type(text) ~= "string" or not addonTable.GlossAllowed(force) then
+function addonTable.TranslateChat(text)
+    if type(text) ~= "string" or not GlossAllowed() then
         return text, false
     end
 

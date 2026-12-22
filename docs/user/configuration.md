@@ -45,8 +45,7 @@ In WoW: ESC → Interface → AddOns → BabelChat
 | Categories | 15 toggles for term categories |
 | Channels | Which chat channels to translate |
 | Language | Which language the gloss is written in. Taken from your WoW client on first run; 14 available |
-| Companion | Enable/disable companion app buffer |
-| Mode | By default the addon stays quiet while the companion app is running, so the same message is not answered twice in different words. "Show the gloss even when the app is running" overrides that |
+| Companion | Download link for the OCR overlay. Turn the in-game glossary off while using it |
 
 ## Addon Commands
 
@@ -55,7 +54,7 @@ In WoW: ESC → Interface → AddOns → BabelChat
 | `/babel` | Show help |
 | `/babel config` | Open WoW settings panel |
 | `/babel on` / `off` | Toggle dictionary translation |
-| `/babel test` | Test with sample message |
+| `/babel test` or `/babel test spellbook port` | Test the glossary in your own chat window |
 | `/babel companion` | Show companion buffer status |
 | `/babel poll on` / `off` | Toggle GetMessageInfo fallback |
 | `/babel log on` / `off` | Toggle chat file logging |

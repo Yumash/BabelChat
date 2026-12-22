@@ -376,7 +376,7 @@ class OcrChatWatcher:
                     log_line = message.to_log_line()
                     if log_line:
                         try:
-                            self._on_new_line(log_line)
+                            self._on_new_line(log_line, screen_clock=message.clock)
                         except Exception:  # noqa: BLE001
                             logger.exception("pipeline rejected an OCR line")
 

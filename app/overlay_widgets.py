@@ -12,9 +12,8 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QRunnable, Qt, pyqtSignal
 from PyQt6.QtGui import QCursor
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+from PyQt6.QtWidgets import QLabel, QWidget
 
-from app.config import CHANNEL_TOGGLES, FILTER_TABS
 from app.i18n import tr
 from app.parser import Channel
 from app.translator import TranslatorService
@@ -108,91 +107,6 @@ CHANNEL_PREFIXES: dict[Channel, str] = {
 }
 
 TRANSLATION_COLOR = "#FFD200"  # Gold for translated text
-
-
-class ChannelFilterBar(QWidget):
-    """Tab-like filter bar for chat channels."""
-
-    filter_changed = pyqtSignal(str)  # emits filter name
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._buttons: dict[str, QPushButton] = {}
-        self._active = "All"
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(2, 2, 2, 2)
-        layout.setSpacing(2)
-
-        # From the shared declaration: the hand-written list here never grew
-        # Custom or Emote, so a message from either had no tab of its own.
-        for name, label_key in FILTER_TABS:
-            btn = QPushButton(tr(label_key))
-            btn.setFixedHeight(20)
-            btn.setCheckable(True)
-            btn.setChecked(name == "All")
-            btn.clicked.connect(lambda checked, n=name: self._on_click(n))
-            btn.setStyleSheet(self._button_style(name == "All"))
-            layout.addWidget(btn)
-            self._buttons[name] = btn
-
-        layout.addStretch()
-
-    def apply_language(self) -> None:
-        """Relabel the tabs after the interface language changed.
-
-        From the same shared declaration they were built from, so a tab added
-        there is relabelled here without this method being touched.
-        """
-        for name, label_key in FILTER_TABS:
-            button = self._buttons.get(name)
-            if button is not None:
-                button.setText(tr(label_key))
-
-    def _on_click(self, name: str) -> None:
-        self._active = name
-        for btn_name, btn in self._buttons.items():
-            btn.setChecked(btn_name == name)
-            btn.setStyleSheet(self._button_style(btn_name == name))
-        self.filter_changed.emit(name)
-
-    def update_enabled_filters(self, enabled: set[str]) -> None:
-        """Show/hide filter buttons based on enabled channel groups.
-
-        Args:
-            enabled: set of filter names like {"Party", "Instance"}.
-                     "All" is always visible.
-        """
-        for name, btn in self._buttons.items():
-            if name == "All":
-                btn.show()
-            else:
-                btn.setVisible(name in enabled)
-        # If active filter was hidden, reset to All
-        if self._active not in enabled and self._active != "All":
-            self._on_click("All")
-
-    @staticmethod
-    def _button_style(active: bool) -> str:
-        if active:
-            return (
-                "QPushButton { background: rgba(80,80,80,200); color: #FFD200; "
-                "border: 1px solid #FFD200; border-radius: 3px; padding: 2px 6px; "
-                "font-size: 11px; }"
-            )
-        return (
-            "QPushButton { background: rgba(40,40,40,150); color: #999; "
-            "border: 1px solid #555; border-radius: 3px; padding: 2px 6px; "
-            "font-size: 11px; }"
-            "QPushButton:hover { color: #CCC; border-color: #888; }"
-        )
-
-
-# Filter tab -> the channels it shows, built from the one declaration the
-# settings checkboxes also come from. Written by hand, it went stale twice.
-_FILTER_CHANNELS: dict[str, set[Channel]] = {"All": set(Channel)}
-for _toggle in CHANNEL_TOGGLES:
-    _FILTER_CHANNELS.setdefault(_toggle.tab, set()).update(Channel[_name] for _name in _toggle.channels)
 
 
 class _TranslateSignals(QWidget):

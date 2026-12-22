@@ -91,16 +91,13 @@ def test_a_message_appears_with_its_author_and_text(overlay):
     assert "need a tank" in rendered
 
 
-def test_the_translation_is_shown_alongside_the_original(overlay):
-    """The original appears immediately and the translation arrives after it;
-    both have to be readable, or the overlay is answering a question the player
-    can no longer see."""
+def test_the_translation_is_shown_under_the_original(overlay):
     overlay.add_message(message("need a tank", translated="нужен танк"))
     QApplication.processEvents()
 
-    rendered = shown_text(overlay)
-    assert "need a tank" in rendered
-    assert "нужен танк" in rendered
+    original, translation = shown_text(overlay).strip().splitlines()
+    assert original.endswith("Vasya: need a tank")
+    assert translation.strip() == "→ нужен танк"
 
 
 def test_a_message_with_no_translation_still_shows_the_original(overlay):
@@ -112,17 +109,19 @@ def test_a_message_with_no_translation_still_shows_the_original(overlay):
     assert "wts crest" in shown_text(overlay)
 
 
-def test_a_streaming_update_replaces_the_line_rather_than_adding_one(overlay):
-    """The pipeline emits the original first and the translation second under
-    the same msg_id. Appending both would show every message twice."""
+def test_a_late_streaming_update_replaces_its_message_without_touching_the_next(overlay):
     overlay.add_message(message("inv plz", translated=None, msg_id=7))
+    overlay.add_message(message("party is full", translated="группа полная", msg_id=8))
     QApplication.processEvents()
     overlay.add_message(message("inv plz", translated="пригласите", msg_id=7, is_update=True))
+    overlay.add_message(message("inv plz", translated="пригласите, пожалуйста", msg_id=7, is_update=True))
     QApplication.processEvents()
 
-    rendered = shown_text(overlay)
-    assert rendered.count("inv plz") == 1, rendered
-    assert "пригласите" in rendered
+    first, first_translation, second, second_translation = shown_text(overlay).strip().splitlines()
+    assert first.endswith("inv plz")
+    assert first_translation.strip() == "→ пригласите, пожалуйста"
+    assert second.endswith("party is full")
+    assert second_translation.strip() == "→ группа полная"
 
 
 def test_history_is_loaded_in_order(overlay):
@@ -133,46 +132,26 @@ def test_history_is_loaded_in_order(overlay):
     assert rendered.index("line 1") < rendered.index("line 2") < rendered.index("line 3")
 
 
-# ── the filter tabs ──────────────────────────────────────────────────────────
-
-
-def test_switching_to_a_channel_tab_hides_the_other_channels(overlay):
-    overlay.add_message(message("guild talk", channel=Channel.GUILD, msg_id=1))
-    overlay.add_message(message("trade talk", channel=Channel.TRADE, msg_id=2))
-    QApplication.processEvents()
-
-    overlay._on_filter_changed("Guild")
-    QApplication.processEvents()
-
-    rendered = shown_text(overlay)
-    assert "guild talk" in rendered
-    assert "trade talk" not in rendered
-
-
-def test_the_all_tab_shows_everything_again(overlay):
-    overlay.add_message(message("guild talk", channel=Channel.GUILD, msg_id=1))
-    overlay.add_message(message("trade talk", channel=Channel.TRADE, msg_id=2))
-    QApplication.processEvents()
-    overlay._on_filter_changed("Guild")
-    QApplication.processEvents()
-
-    overlay._on_filter_changed("All")
+def test_the_single_feed_shows_all_recognised_channels_in_arrival_order(overlay):
+    for i, (channel, body) in enumerate(
+        (
+            (Channel.RAID, "raid pull"),
+            (Channel.GUILD, "guild reply"),
+            (Channel.CUSTOM, "custom reply"),
+            (Channel.EMOTE, "an emote"),
+        ),
+        start=1,
+    ):
+        overlay.add_message(message(body, channel=channel, msg_id=i, translated=None))
     QApplication.processEvents()
 
     rendered = shown_text(overlay)
-    assert "guild talk" in rendered and "trade talk" in rendered
-
-
-def test_a_custom_channel_message_has_a_tab_that_shows_it(overlay):
-    """Custom and Emote were added to the parser and to no filter table, so a
-    message from either appeared under no tab but All."""
-    overlay.add_message(message("private chat", channel=Channel.CUSTOM, msg_id=1))
-    QApplication.processEvents()
-
-    overlay._on_filter_changed("Custom")
-    QApplication.processEvents()
-
-    assert "private chat" in shown_text(overlay)
+    assert [line.rsplit(": ", 1)[-1] for line in rendered.strip().splitlines()] == [
+        "raid pull",
+        "guild reply",
+        "custom reply",
+        "an emote",
+    ]
 
 
 # ── translation on and off ───────────────────────────────────────────────────

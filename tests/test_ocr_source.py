@@ -9,6 +9,7 @@ about, and what it says when it cannot work.
 from __future__ import annotations
 
 import json
+import threading
 import time
 from unittest.mock import patch
 
@@ -24,6 +25,7 @@ from app.ocr_engine import OcrUnavailable, create_engine, script_for_language
 from app.ocr_reader import OcrChatWatcher, OcrSettings
 from app.parser import Channel, parse_line
 from app.pipeline import PipelineConfig, TranslationPipeline
+from app.translator import TranslationResult
 
 # ── config ───────────────────────────────────────────────────────────────────
 
@@ -711,6 +713,82 @@ def test_the_screen_source_is_wired_to_the_short_window(tmp_path, monkeypatch) -
         pipeline.stop()
 
     assert len(shown) == 2
+
+
+def test_raid_replay_emits_only_valid_bodies_while_the_provider_is_busy(make_config, monkeypatch) -> None:
+    history = "[22:48:55] [RJ] [Stivoor-BurningLegion]: XD"
+    first = "[22:49:04] [Ri [Eli traaxx-Archimonde]: bring the hammer"
+    second = "22:49: 15 [R] [Bur germeat-Tarren Mill]: the elevator is broken"
+    repeated = "22:49:17 [R] [Burgermeat-TarrenMill]: the elevator is broken"
+    broken = "[22:49: 16] [R] [90:???]: cropped"
+    engine = ScriptedEngine(
+        [[history], [history, first], [history, first + " " + second, broken], [second, repeated], [first, repeated]]
+    )
+    monkeypatch.setattr(ocr_reader, "create_engine", lambda *_a, **_kw: engine)
+    monkeypatch.setattr(ocr_reader, "create_capture", lambda *_a, **_kw: ScriptedCapture())
+    inside_provider = threading.Event()
+    release_provider = threading.Event()
+    calls = []
+    shown = []
+
+    def translate(text, target_lang, source_lang=None, context=None):
+        calls.append(text)
+        inside_provider.set()
+        assert release_provider.wait(timeout=8)
+        return TranslationResult(text, f"translated {text}", source_lang or "EN", target_lang, True)
+
+    pipeline = TranslationPipeline(make_config(ocr_region=_REGION_DICT, ocr_interval=0.25), shown.append)
+    monkeypatch.setattr(pipeline._translator, "translate", translate)
+    pipeline.start()
+    try:
+        assert inside_provider.wait(5)
+        assert wait_for(lambda: engine.calls >= 5)
+        assert [m.original.text for m in shown] == [
+            "XD",
+            "bring the hammer",
+            "the elevator is broken",
+            "the elevator is broken",
+        ]
+        assert not any(m.is_update for m in shown)
+        release_provider.set()
+        assert wait_for(lambda: sum(m.is_update for m in shown) == 3)
+        originals = [m.msg_id for m in shown if not m.is_update and m.original.text != "XD"]
+        assert [m.msg_id for m in shown if m.is_update] == originals
+        assert calls == ["bring the hammer", "the elevator is broken"]
+    finally:
+        release_provider.set()
+        pipeline.stop()
+
+
+def test_stopped_source_cannot_publish_its_in_flight_translation(make_config, monkeypatch) -> None:
+    inside_provider = threading.Event()
+    release_provider = threading.Event()
+    shown = []
+
+    def translate(text, target_lang, source_lang=None, context=None):
+        inside_provider.set()
+        assert release_provider.wait(timeout=8)
+        return TranslationResult(text, "translated", source_lang or "EN", target_lang, True)
+
+    pipeline = TranslationPipeline(make_config(ocr_region=_REGION_DICT), shown.append)
+    monkeypatch.setattr(pipeline, "_start_sources", lambda: None)
+    monkeypatch.setattr(pipeline._translator, "translate", translate)
+    pipeline.start()
+    assert pipeline._delivery is not None
+    worker = pipeline._delivery._worker
+    try:
+        pipeline._on_screen_line(_raid_line("bring the hammer"))
+        assert inside_provider.wait(5)
+        pipeline.stop()
+        release_provider.set()
+        worker.join(timeout=5)
+        assert not worker.is_alive()
+        assert [m.original.text for m in shown] == ["bring the hammer"]
+        assert not shown[0].is_update
+    finally:
+        release_provider.set()
+        if worker.is_alive():
+            pipeline.stop()
 
 
 # ── how often the screen is read ─────────────────────────────────────────────

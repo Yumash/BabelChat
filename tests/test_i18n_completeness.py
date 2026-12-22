@@ -418,25 +418,6 @@ def test_the_overlay_takes_its_words_from_the_table(module):
     assert literals == [], f"{module} draws these without translating them: {literals}"
 
 
-def test_both_overlays_draw_the_same_filter_tabs():
-    """Each had its own hand-written list. The Qt one never grew Custom or
-    Emote, so messages from either appeared under no tab but All; the GTK one
-    said "LFG" where the channel is LookingForGroup, so that tab matched
-    nothing at all."""
-    from app.config import FILTER_TABS
-
-    names = [name for name, _key in FILTER_TABS]
-
-    assert names[0] == "All"
-    assert "Custom" in names and "Emote" in names
-    assert "LookingForGroup" in names and "LFG" not in names
-    assert len(names) == len(set(names)), f"a tab is listed twice: {names}"
-
-    # The Qt filter bar lives in overlay_widgets.py since the overlay was split.
-    for module in ("overlay_widgets.py", "overlay_gtk.py"):
-        assert "FILTER_TABS" in source(module), f"{module} keeps its own list"
-
-
 # ── the table lives one file per language ────────────────────────────────────
 
 

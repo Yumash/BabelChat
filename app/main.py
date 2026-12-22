@@ -19,7 +19,6 @@ from app.config import (
     AppConfig,
     capture_fields,
     enabled_channels,
-    enabled_filter_tabs,
     resolve_chatlog_path,
     saved_config_exists,
 )
@@ -142,16 +141,6 @@ def _build_pipeline_config(config: AppConfig, on_token=None) -> PipelineConfig:
     )
 
 
-def _enabled_filter_names(config: AppConfig) -> set[str]:
-    """Overlay filter tabs, from the same declaration the checkboxes come from.
-
-    This was a fifth hand-written copy of the channel mapping, and it was
-    missing Custom and Emote — so a message from either had no tab of its own
-    and appeared only under All.
-    """
-    return enabled_filter_tabs(config)
-
-
 _console_initialized = False
 
 
@@ -228,9 +217,7 @@ def main() -> int:
     # Russian to a player anywhere in the world. The OS locale stands in until
     # the wizard saves a real preference. Same rule as the GTK entry point,
     # from the same function, so the two cannot drift apart again.
-    tr.set_language(
-        startup_ui_language(config_exists=saved_config_exists(), saved=config.ui_language)
-    )
+    tr.set_language(startup_ui_language(config_exists=saved_config_exists(), saved=config.ui_language))
 
     # First run — setup wizard if no API key
     if not any_configured(config.providers):
@@ -248,7 +235,6 @@ def main() -> int:
             break
 
     overlay = ChatOverlay(config)
-    overlay.update_channel_filters(_enabled_filter_names(config))
 
     # Provide translator for the reply panel.
     # Reply translates outgoing messages — default to EN unless own language is EN.
@@ -279,7 +265,6 @@ def main() -> int:
         dialog = SettingsDialog(config, clear_cache=pipeline_thread.clear_cache)
         if dialog.exec() == SettingsDialog.DialogCode.Accepted:
             config = dialog.get_config()
-            overlay.update_channel_filters(_enabled_filter_names(config))
             overlay.apply_settings(config)
             # The dialog has already called tr.set_language; the widgets built
             # before it did are still holding the old strings. The tray menu is

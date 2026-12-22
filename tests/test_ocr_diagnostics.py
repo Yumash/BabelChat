@@ -16,7 +16,7 @@ import pytest
 from lingua import Language
 
 import app.ocr_reader as ocr_reader
-from app.config import AppConfig, enabled_channels, enabled_filter_tabs
+from app.config import AppConfig, enabled_channels
 from app.i18n import tr
 from app.ocr_capture import OcrRegion
 from app.ocr_parse import frame_from_lines
@@ -445,10 +445,3 @@ def test_a_live_message_from_a_channel_the_toggles_leave_off_still_arrives_from_
     pipeline, shown = _pipeline(tmp_path, "ocr")
     pipeline._on_new_line(_line("Trade", "Vasya", "WTS crest of heroism"))
     assert [m.original.author for m in shown] == ["Vasya"]
-
-
-def test_the_screen_source_gets_a_filter_tab_for_every_channel() -> None:
-    all_tabs = enabled_filter_tabs(AppConfig(capture_source="ocr"))
-    assert {"Trade", "General"} <= all_tabs
-    # Hard OCR-only: a leftover memory value still gets the full tab set.
-    assert enabled_filter_tabs(AppConfig(capture_source="memory")) == all_tabs

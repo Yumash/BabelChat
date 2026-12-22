@@ -8,6 +8,37 @@ ship under the same number.
 
 ---
 
+## Unreleased — OCR alpha
+
+Changes on `alpha-ocr` are recorded here until the next prerelease is packaged.
+
+### Fixed
+
+- The OCR reader recovers more Retail chat headers, separates messages that OCR
+  joins together, and uses the visible clock when it can read it. Recent frame
+  history helps suppress replays while keeping messages the player really sent
+  again. Player and realm names from recognized headers stay out of the
+  translation input.
+- Screen capture continues while a translation request is in flight. The
+  original appears immediately, and the result updates that message in place.
+  Queued repeats can reuse a translation completed ahead of them.
+
+### Changed
+
+- The Windows and Linux overlays show one OCR feed. Choose the visible chat
+  and channels in WoW. Translations appear beneath their originals.
+- The addon has one explicit in-game glossary switch and a copyable download
+  link for the companion. An old configuration that suppressed the glossary
+  through the buffer setting migrates to the glossary switched off. When
+  switching between the overlay and the in-game glossary, use that switch.
+- Added `spellbook` (`spell book`) and `teleport` to the glossary. Use
+  `/babel test spellbook port` to check a phrase in the game.
+
+### Known limitations
+
+- Retail raid testing showed that OCR can still miss a line or misread parts of
+  it. Forever needs more live testing.
+
 ## [3.5.0-alpha.2] — 2026-12-17
 
 > **COMPLETELY UNTESTED.** Owner smoke only. Do not treat as a product release.

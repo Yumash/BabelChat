@@ -158,37 +158,7 @@ def test_turning_the_glossary_off_and_on_is_reported_to_the_player(addon):
 # ── the self test has to name the real reason ────────────────────────────────
 
 
-def test_the_self_test_shows_the_gloss_even_while_the_companion_is_running(addon):
-    """It reported "no dictionary matches found" when the dictionary matched
-    four terms and the addon was simply staying quiet because the companion app
-    was running. The one moment a player is looking for an answer is the worst
-    moment to name the wrong cause."""
-    addon.lua.execute("BabelChatDB.companion.enabled = true")
-    addon.lua.execute("_printed = {}")
-
-    addon.addon_table.RunTest()
-
-    lines = printed(addon)
-    assert any("LFM = " in line for line in lines), f"the gloss was not shown: {lines}"
-    assert not any("TEST_NO_MATCH" in line for line in lines)
-
-
-def test_the_self_test_says_why_the_gloss_will_not_appear_in_chat(addon):
-    """Showing it without explaining would be its own confusion: the player
-    would go looking for it in chat and not find it."""
-    addon.lua.execute("BabelChatDB.companion.enabled = true")
-    addon.lua.execute("_printed = {}")
-
-    addon.addon_table.RunTest()
-
-    explained = addon.lua.globals().BabelChatDB and addon.addon_table.ShouldSuppressGloss()
-    assert explained, "the fixture no longer suppresses, so this test proves nothing"
-    lines = printed(addon)
-    assert len(lines) == 3 + len(list(addon.addon_table.GlossEntries(_SAMPLE, True).values()))
-    assert "/babel config" in lines[-1], "the reason comes last, under the list"
-
-
-def test_the_self_test_stays_quiet_about_suppression_when_there_is_none(addon):
+def test_the_self_test_reports_terms_without_claiming_the_app_is_running(addon):
     addon.lua.execute("_printed = {}")
 
     addon.addon_table.RunTest()
@@ -207,14 +177,13 @@ def test_a_disabled_glossary_is_reported_as_disabled_not_as_no_match(addon):
     assert len(printed(addon)) == 2
 
 
-def test_ordinary_chat_still_stays_quiet_while_the_companion_runs(addon):
-    """Forcing the gloss is for the test command only. If it leaked into the
-    chat filter, both the addon and the overlay would answer every message."""
-    addon.lua.execute("BabelChatDB.companion.enabled = true")
-
-    _text, changed = addon.addon_table.TranslateChat("LFM ICC HC 25m Need Tank and Healer")
-
-    assert bool(changed) is False
+def test_the_self_test_accepts_user_text_without_sending_it(addon):
+    addon.lua.execute("_printed = {}")
+    run_slash(addon, "test Need Tank")
+    lines = printed(addon)
+    assert "Need Tank" in lines[0]
+    assert any("Tank = " in line for line in lines[2:])
+    assert not any("LFM" in line for line in lines)
 
 
 # ── what the self test lists under the line ─────────────────────────────────

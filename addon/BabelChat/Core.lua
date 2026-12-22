@@ -22,14 +22,7 @@ local DEFAULTS = {
         -- AutoDetectLocale. Left unset here on purpose: a shipped
         -- default is a language chosen for somebody else.
         targetLocale = false,
-        -- When to print the in-chat gloss: "auto" keeps out of the way
-        -- when the companion app is set up, because the overlay already
-        -- shows a full translation of the same line.
-        mode = "auto",
-        -- Grey, not the old bright green: this is now a short aside at the
-        -- end of the line rather than a translation on its own row, and it
-        -- should sit behind the message rather than compete with it. An
-        -- existing choice is left alone — it is the player's setting.
+        -- Grey marks the words that have a dictionary tooltip.
         chatColor = "808080",
         settings = {
             showDungeons = true,
@@ -288,8 +281,17 @@ function addonTable.InitialiseSavedVariables()
     end
     ApplyDefaults(BabelChatDB, DEFAULTS)
 
-    -- Initialize default channel states
     local db = BabelChatDB
+    -- Preserve the effective old preference once. The saved buffer flag
+    -- does not indicate whether the screen-reading app is running.
+    if db.dict.mode ~= "manual" then
+        if db.dict.mode ~= "always" and db.companion.enabled == true then
+            db.dict.enabled = false
+        end
+        db.dict.mode = "manual"
+    end
+
+    -- Initialize default channel states
     for _, e in ipairs(CHAT_EVENTS) do
         if db.dict.settings.channels[e] == nil then
             db.dict.settings.channels[e] = true

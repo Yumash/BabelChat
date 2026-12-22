@@ -27,7 +27,7 @@ from PyQt6.QtWidgets import (
 
 from app.about_dialog import VERSION
 from app.i18n import tr
-from app.overlay_widgets import ChannelFilterBar, _ResizeGrip
+from app.overlay_widgets import _ResizeGrip
 
 #: Transparent margin around the container that the resize edges live in.
 _EDGE_MARGIN = 8
@@ -149,11 +149,6 @@ def build(overlay: ChatOverlay) -> None:
     tb_layout.addStretch()
     overlay._toolbar.show()
     container_layout.addWidget(overlay._toolbar)
-
-    # Channel filter tabs
-    overlay._filter_bar = ChannelFilterBar()
-    overlay._filter_bar.filter_changed.connect(overlay._on_filter_changed)
-    container_layout.addWidget(overlay._filter_bar)
 
     # Chat message area
     overlay._chat_area = QTextEdit()

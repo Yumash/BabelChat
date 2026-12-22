@@ -15,6 +15,7 @@ from app.dedup import SCREEN_REPEAT_WINDOW, DeduplicationBuffer
 from app.detector import ChatLanguageDetector
 from app.parser import Channel, parse_line
 from app.text_utils import clean_message_text
+from app.translation_delivery import TranslationDelivery
 from app.translation_stage import TranslatedMessage, run_translation
 from app.translator import TranslatorService
 from app.watcher import ChatLogWatcher
@@ -106,6 +107,7 @@ class TranslationPipeline:
         self._memory_watcher = None
         self._ocr_watcher = None
         self._started = False
+        self._delivery: TranslationDelivery | None = None
         # Identifies the sources built last. A line from any other source is
         # from one that has been replaced; see `_from_current_source`.
         self._source_token: object | None = None
@@ -324,25 +326,14 @@ class TranslationPipeline:
         return messages
 
     def start(self) -> None:
-        """Start watching the chat log and translating.
-
-        Tries memory reader first for real-time delivery.
-        File watcher only starts as fallback when memory reader is unavailable.
-        Running both causes duplicate messages (WoW buffers chatlog writes
-        for minutes, then flushes a huge batch that bypasses dedup TTL).
-        """
+        """Start the live source and its independent translation worker."""
+        if self._delivery is None:
+            self._delivery = TranslationDelivery()
         self._started = True
         self._start_sources()
 
     def _start_sources(self) -> None:
-        """Run the live source, or the log file when there is none that runs.
-
-        The same rule at start-up and after a change of source: a live source
-        (screen or memory) first, and the file watcher only as the fallback when
-        none is available or none can start. Running both causes duplicate
-        messages (WoW buffers chatlog writes for minutes, then flushes a huge
-        batch that bypasses dedup TTL).
-        """
+        """Run a single source, falling back to the file when needed."""
         if self._start_source():
             return
         self._watcher.start()
@@ -363,7 +354,10 @@ class TranslationPipeline:
         self._started = False
         self._stop_source(clear=False)
         self._watcher.stop()  # safe even if not started
-        self._cache.close()
+        if self._delivery is None:
+            self._cache.close()
+        else:
+            self._delivery.stop(self._cache.close)
         logger.info("Pipeline stopped")
 
     def _on_screen_line(self, line: str, **kwargs: object) -> None:
@@ -376,6 +370,7 @@ class TranslationPipeline:
         *,
         dict_translated: bool = False,
         from_screen: bool = False,
+        screen_clock: str | None = None,
         **_kwargs: object,
     ) -> None:
         """Process a new line from the chat log, the memory reader or the screen.
@@ -383,10 +378,7 @@ class TranslationPipeline:
         `dict_translated` means the addon's dictionary already translated this
         message inline in chat; `from_screen` picks the short repeat window.
         """
-        # Length, not content: this runs before parsing and therefore before
-        # the channel filter, so quoting the line here would put a whisper in
-        # the log of a user who had unticked Whispers. The opt-in capture
-        # trace is where the full text belongs.
+        token = self._source_token
         logger.debug("New line (%d chars)", len(line))
         msg = parse_line(line)
         if msg is None:
@@ -400,7 +392,8 @@ class TranslationPipeline:
 
         # Deduplicate: two sources may deliver the same message, late
         recent = self._dedup_screen if from_screen else self._dedup
-        if recent.is_duplicate((msg.author, msg.text)):
+        text_key = f"{screen_clock}\n{msg.text}" if from_screen and screen_clock else msg.text
+        if recent.is_duplicate((msg.author, text_key)):
             logger.debug("Duplicate message from %s, skipping", msg.author)
             return
         if from_screen:
@@ -464,8 +457,7 @@ class TranslationPipeline:
         if not cleaned_text.strip():
             return
 
-        # --- STREAMING: emit original immediately, then update with translation ---
-        for message in run_translation(
+        stream = run_translation(
             msg,
             cleaned_text,
             config=cfg,
@@ -473,5 +465,30 @@ class TranslationPipeline:
             cache=self._cache,
             translator=self._translator,
             msg_id=next(self._msg_id_counter),
-        ):
-            self._on_message(message)
+        )
+        first = next(stream)
+        self._on_message(first)
+        if not first.msg_id or first.translation is not None:
+            return
+        delivery = self._delivery
+        if delivery is None:
+            for message in stream:
+                self._on_message(message)
+            return
+
+        def current() -> bool:
+            return (
+                self._started
+                and (not from_screen or token is self._source_token)
+                and self._config.translation_enabled
+                and self._config.target_lang == cfg.target_lang
+            )
+
+        def finish() -> None:
+            if not current():
+                return
+            for message in stream:
+                if current():
+                    self._on_message(message)
+
+        delivery.submit(finish)

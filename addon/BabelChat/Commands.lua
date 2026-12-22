@@ -39,8 +39,8 @@ SlashCmdList["BABELCHAT"] = function(msg)
         db.dict.enabled = false
         Print(L["SLASH_OFF"])
 
-    elseif command == "test" then
-        addonTable.RunTest()
+    elseif command == "test" or command:sub(1, 5) == "test " then
+        addonTable.RunTest(strtrim(msg):sub(6))
 
     elseif command == "companion" or command == "buf" then
         local count, seq, limit, flushing = addonTable.GetBufferStatus()
@@ -73,7 +73,6 @@ SlashCmdList["BABELCHAT"] = function(msg)
         Print("|cffffff00/babel config|r - " .. L["HELP_CONFIG_MSG"])
         Print("|cffffff00/babel on|off|r - " .. L["HELP_ONOFF_MSG"])
         Print("|cffffff00/babel test|r - " .. L["HELP_TEST_MSG"])
-        Print("|cffffff00/babel companion|r - " .. L["HELP_COMPANION_MSG"])
         Print("|cffffff00/babel poll on|off|r - " .. L["HELP_POLL_MSG"])
         Print("|cffffff00/babel log on|off|r - " .. L["HELP_LOG_MSG"])
     end
@@ -82,12 +81,11 @@ end
 -- ==========================================
 -- TEST FUNCTION
 -- ==========================================
-function addonTable.RunTest()
-    local testMsg = "LFM ICC HC 25m Need Tank and Healer"
-    -- Forced: the point of the test is to show what the dictionary knows, and
-    -- reporting "no match" because the companion happens to be running names
-    -- the wrong cause. If the gloss is suppressed, say so separately.
-    local translated, changed = addonTable.TranslateChat(testMsg, true)
+function addonTable.RunTest(testMsg)
+    if not testMsg or testMsg == "" then
+        testMsg = "LFM ICC HC 25m Need Tank and Healer"
+    end
+    local translated, changed = addonTable.TranslateChat(testMsg)
 
     Print("|cffffff00" .. L["SLASH_TEST_ORIGINAL"] .. "|cffffffff" .. testMsg .. "|r")
 
@@ -104,11 +102,8 @@ function addonTable.RunTest()
     -- Pointing at the line below shows the same tooltips it does in a real
     -- chat window; the list spares the player the mouse.
     Print("|cffffff00" .. L["SLASH_TEST_RESULT"] .. "|cffffffff" .. translated .. "|r")
-    for _, entry in ipairs(addonTable.GlossEntries(testMsg, true) or {}) do
+    for _, entry in ipairs(addonTable.GlossEntries(testMsg) or {}) do
         Print("|cffaaaaaa    " .. entry.term .. " = " .. entry.cell .. "|r")
-    end
-    if addonTable.ShouldSuppressGloss() then
-        Print("|cffaaaaaa" .. L["TEST_SUPPRESSED"] .. "|r")
     end
 end
 

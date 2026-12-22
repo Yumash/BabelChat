@@ -187,12 +187,15 @@ def _timestamp() -> str:
     return f"{t.tm_mon}/{t.tm_mday} {t.tm_hour:02d}:{t.tm_min:02d}:{t.tm_sec:02d}.000"
 
 
-def make_synthetic_log_line(channel: str, author: str, text: str) -> str | None:
+def make_synthetic_log_line(channel: str, author: str, text: str, *, clock: str | None = None) -> str | None:
     """Render a record as the WoW chat-log line the parser already understands.
 
     Returns None for an event token we do not recognise, which the caller treats
     as "deliver the bare text" rather than inventing a channel.
     """
+    timestamp = _timestamp()
+    if clock:
+        timestamp = f"{timestamp.split(' ', 1)[0]} {clock}.000"
     if channel.startswith("CHANNEL:"):
         channel_type, name = parse_channel_token(channel)
         log_channel = classify_public_channel(channel_type, name)
@@ -200,18 +203,18 @@ def make_synthetic_log_line(channel: str, author: str, text: str) -> str | None:
         # line in the parser's "[Channel] Author: text" shape instead of it
         # being dropped for looking malformed.
         who = author or "Unknown"
-        return f"{_timestamp()}  [{log_channel}] {who}: {text}"
+        return f"{timestamp}  [{log_channel}] {who}: {text}"
 
     if channel in ("WHISPER", "BN_WHISPER"):
-        return f"{_timestamp()}  [{author}] whispers: {text}"
+        return f"{timestamp}  [{author}] whispers: {text}"
     if channel == "WHISPER_INFORM":
-        return f"{_timestamp()}  To [{author}]: {text}"
+        return f"{timestamp}  To [{author}]: {text}"
 
     log_channel = _ADDON_CHANNEL_TO_LOG.get(channel)
     if log_channel is None:
         return None
     who = author or "Unknown"
-    return f"{_timestamp()}  [{log_channel}] {who}: {text}"
+    return f"{timestamp}  [{log_channel}] {who}: {text}"
 
 
 def bare_log_line(text: str) -> str:

@@ -1,33 +1,14 @@
-"""Turn OCR output into the chat-log lines the pipeline already understands.
-
-The screen-capture source has no access to the game, only to pixels, so
-everything the addon buffer hands over for free — which channel, who spoke,
-where one message ends and the next begins — has to be recovered from text
-that is rendered, wrapped and scrolled by the game's chat frame. This module is
-that recovery, and it is deliberately free of any capture or OCR dependency so
-it can be tested with plain strings.
-
-The stages, in the order a frame passes through them:
-
-    boxes_to_lines     recognised boxes   -> one string per visual line
-    frame_from_lines   visual lines       -> logical entries (wrapped lines joined)
-    ChatDiffer.update  entry list         -> only the entries that are new
-    entry.msg          screen message     -> make_synthetic_log_line(...)
-
-Channel and verb vocabulary is best-effort for the five client languages the app
-translates between; anything it does not recognise degrades to a Custom channel
-or is dropped, never guessed into a channel the user may have switched off.
-"""
+"""Recover new chat messages from OCR boxes, without capture or OCR dependencies."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
-from collections import deque
-from dataclasses import dataclass
-from difflib import SequenceMatcher, get_close_matches
+from dataclasses import dataclass, replace
+from difflib import get_close_matches
 
 from app.addon_protocol import make_synthetic_log_line
+from app.ocr_frame_diff import ChatDiffer as ChatDiffer
 from app.ocr_vocabulary import (
     GROUP_CHANNELS,
     PUBLIC_CHANNELS,
@@ -43,17 +24,44 @@ Box = tuple[float, float, float, float, str, float]
 
 # An optional leading clock, as printed when the user turns chat timestamps on:
 # "[12:34]", "12:34:56", "[12:34 PM]".
-_CLOCK = r"(?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s?[APap][Mm])?\]?\s+)?"
+_CLOCK_VALUE = r"\d{1,2}:\d{2}(?::\d{2})?(?:\s?[APap][Mm])?"
+_CLOCK_END = r"(?:\]\s*|\s+)"
+_CLOCK_STAMP = r"\[?(" + _CLOCK_VALUE + ")" + _CLOCK_END
+_CLOCK = r"(?:\[?" + _CLOCK_VALUE + _CLOCK_END + ")?"
 
 # Names: letters, digits, apostrophes, hyphen for the realm. No spaces, which is
 # also what keeps NPC lines ("High King Anduin says: ...") out — the pipeline
 # drops them anyway, so recognising them would only cost work.
-_NAME = r"[^\s:;\[\]()<>]+?"
+_NAME = r"[^\W\d_][^\s:;\[\]()<>]*?"
 _NAME_BRACKETED = r"\[?(?P<author>" + _NAME + r")(?:-(?P<realm>[^\s:;\[\]]+))?\]?"
 # OCR reads a colon as a semicolon often enough to be worth accepting.
 _COLON = r"\s*[:;]\s*"
 
-_RE_CHANNEL = re.compile(r"^" + _CLOCK + r"\[(?P<chan>[^\]]+)\]\s*" + _NAME_BRACKETED + _COLON + r"(?P<text>\S.*)$")
+# Compact Retail chat shows e.g. [R] [90:Name-Realm:3]. OCR sometimes
+# turns the raid icon into repeated letters or drops it entirely.
+_COMPACT_TAG = r"\[(?:R[LJI]?|P)\]|\[R[ji]?\s*(?=\[)|RL?\]|R+|P{2,}"
+_READ_CLOCK = r"\d{1,2}\s*[:.]\s*\d{2}(?:\s*[:.]\s*\d{2})?"
+_COMPACT_CLOCK = r"(?:[\[(]?(?P<stamp>" + _READ_CLOCK + r")(?:1(?=\s)|[\])])?\s*)?"
+_PLAYER_PART = r"[^\W\d_][^\s:;\[\]()-]*"
+_COMPACT_HEADER = (
+    r"(?:(?P<tag>" + _COMPACT_TAG + r")\s*)?"
+    r"(?:[Ii1l]?(?P<bracket>\[)|[fF](?=\d{1,3}\s*:))?(?:(?P<level>\d{1,3})\s*:\s*)?"
+    r"(?P<player>" + _PLAYER_PART + r"(?:\s+" + _PLAYER_PART + r")?"
+    r"(?:\s*-\s*" + _PLAYER_PART + r"(?:\s+" + _PLAYER_PART + r"){0,2})?)"
+    r"(?:\s*:\s*\d{1,3}(?=\]))?\]?(?:" + _COLON + r"|(?<=\])\s+)"
+)
+_RE_COMPACT = re.compile(r"(?<!\S)" + _COMPACT_CLOCK + _COMPACT_HEADER)
+_RE_COMPACT_START = re.compile(r"(?<!\S)(?=(?P<header>" + _COMPACT_CLOCK + _COMPACT_HEADER + r"))")
+_COMPACT_TOKENS = {"RL": "RAID_LEADER", "P": "PARTY"}
+# A clock followed by player metadata marks a distinct row even if the name
+# cannot be recovered. An ordinary time mentioned in the text has no such tail.
+_RE_DAMAGED_BOUNDARY = re.compile(
+    r"(?<!\S)[\[(]?" + _READ_CLOCK + r"(?:1(?=\s)|[\])])?\s*"
+    r"(?=(?:\[[RrPp][^\s\[]*\s*\[|\[\s*\d{1,3}\s*:|[^\s:\[\]]+-[^\s:\[\]]+\]?:))"
+)
+_RE_SECONDS_CLOCK = re.compile(r"^[\[(]?\d{1,2}\s*[:.]\s*\d{2}\s*[:.]\s*\d{2}(?:1(?=\s)|[\])])?(?:\s|$)")
+
+_RE_CHANNEL = re.compile(r"^" + _CLOCK + r"\[(?P<chan>[^\[\]]+)\]\s*" + _NAME_BRACKETED + _COLON + r"(?P<text>\S.*)$")
 _RE_WHISPER_FROM = re.compile(
     r"^" + _CLOCK + _NAME_BRACKETED + r"\s+(?:" + WHISPER_FROM_VERBS + r")" + _COLON + r"(?P<text>\S.*)$",
     re.IGNORECASE,
@@ -89,9 +97,10 @@ _RE_NEW_ENTRY_HINT = re.compile(
 # achievement link, and a link has a name.
 _RE_TAG_ONLY = re.compile(r"^\[[^\]]*\]?\s*[:;,.\-–—]*\s*\w{0,2}\s*$")
 
-# The GTK overlay renders "original  →  translation". If the capture region
-# overlaps the overlay, its own rows must never be read back as chat.
+# Ignore translated rows from an overlapping companion overlay. Its original
+# has a bare minute-only clock, a channel badge and an unbracketed author.
 _OWN_OVERLAY_MARK = "→"
+_RE_OVERLAY_ORIGINAL = re.compile(r"^\d{2}:\d{2}\s+\[[^\]]+\]\s+[^\s:\[\]]+\s*:")
 
 
 # ── data ─────────────────────────────────────────────────────────────────────
@@ -104,9 +113,10 @@ class ScreenMessage:
     token: str  # addon-style event token, e.g. "GUILD" or "CHANNEL:2. Trade - City"
     author: str
     text: str
+    clock: str | None = None
 
     def to_log_line(self) -> str | None:
-        return make_synthetic_log_line(self.token, self.author, self.text)
+        return make_synthetic_log_line(self.token, self.author, self.text, clock=self.clock)
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,12 +126,16 @@ class Entry:
     text: str  # the joined text as read
     msg: ScreenMessage | None  # None for system lines, emotes, noise
     key: str  # normalised, for comparing frames
+    stamp: str | None = None  # distinguishes equal messages sent at different times
+    compact: bool = False
 
 
 # ── classification ───────────────────────────────────────────────────────────
 
 _RE_NON_WORD = re.compile(r"[\W_]+", re.UNICODE)
-_RE_LEADING_CLOCK = re.compile(r"^\[?\d{1,2}:\d{2}(?::\d{2})?(?:\s?[APap][Mm])?\]?\s*")
+_RE_LEADING_CLOCK = re.compile("^" + _CLOCK_STAMP)
+_RE_CLOCK_VALUE = re.compile(_CLOCK_VALUE)
+_RE_LOG_CLOCK = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?")
 _RE_CHANNEL_NUMBER = re.compile(r"^\d+\s*[.)]\s*")
 
 
@@ -187,14 +201,37 @@ def _who(match: re.Match[str]) -> str:
     return f"{match['author']}-{realm}" if realm else match["author"]
 
 
+def _is_compact(match: re.Match[str]) -> bool:
+    stamp = match["stamp"]
+    return bool(
+        (match["tag"] and match["bracket"])
+        or (match["level"] and (match["bracket"] or stamp))
+        or (stamp and len(stamp) >= 7 and "-" in match["player"])
+    )
+
+
+def _compact_header(line: str) -> re.Match[str] | None:
+    match = _RE_COMPACT.match(line)
+    if match and _is_compact(match):
+        return match
+    return None
+
+
 def classify_line(line: str) -> ScreenMessage | None:
     """Recognise a single logical line as a chat message, or return None."""
     line = line.strip()
     if not line or _OWN_OVERLAY_MARK in line:
         return None
 
+    header = _compact_header(line)
+    if header:
+        tag = (header["tag"] or "").strip().strip("[]").upper()
+        token = _COMPACT_TOKENS.get(tag, "RAID" if tag.startswith("R") else "CHANNEL:0:OCR")
+        body = line[header.end() :].strip()
+        return ScreenMessage(token, header["player"].replace(" ", ""), body) if body else None
+
     m = _RE_CHANNEL.match(line)
-    if m:
+    if m and any(ch.isalpha() for ch in m["chan"]) and not _RE_CLOCK_VALUE.fullmatch(m["chan"]):
         return ScreenMessage(_channel_token(m["chan"]), _who(m), m["text"].strip())
 
     m = _RE_WHISPER_FROM.match(line)
@@ -216,6 +253,9 @@ def _starts_new_entry(line: str) -> bool:
     stripped = line.strip()
     return (
         classify_line(line) is not None
+        or _compact_header(stripped) is not None
+        or _RE_DAMAGED_BOUNDARY.match(stripped) is not None
+        or _RE_SECONDS_CLOCK.match(stripped) is not None
         or bool(_RE_NEW_ENTRY_HINT.match(stripped))
         or bool(_RE_TAG_ONLY.match(stripped))
     )
@@ -236,12 +276,17 @@ def boxes_to_lines(boxes: list[Box], min_confidence: float = 0.35) -> list[str]:
         return []
 
     heights = sorted(b[3] - b[1] for b in usable)
-    median_h = heights[len(heights) // 2] or 1.0
+    median_h = heights[(len(heights) - 1) // 2] or 1.0
     usable.sort(key=lambda b: (b[1] + b[3]) / 2)
 
     rows: list[list[Box]] = []
     row_centre = 0.0
     for box in usable:
+        width, height = box[2] - box[0], box[3] - box[1]
+        # A narrow column of channel badges can come back as one vertical
+        # box ("RRRRR"). It belongs to no individual row.
+        if height > median_h * 1.65 and height > width * 1.5:
+            continue
         centre = (box[1] + box[3]) / 2
         if rows and abs(centre - row_centre) <= median_h * 0.6:
             rows[-1].append(box)
@@ -261,13 +306,30 @@ def frame_from_lines(lines: list[str]) -> list[Entry]:
     """
     entries: list[tuple[list[str], bool]] = []  # (parts, previous_is_message)
     for raw in lines:
-        line = raw.strip()
-        if not line or _OWN_OVERLAY_MARK in line:
+        raw = raw.strip()
+        if raw.startswith(_OWN_OVERLAY_MARK) and entries and _RE_OVERLAY_ORIGINAL.match(entries[-1][0][0]):
+            entries.pop()
+        if not raw or _OWN_OVERLAY_MARK in raw:
             continue
-        if entries and entries[-1][1] and not _starts_new_entry(line):
-            entries[-1][0].append(line)
-            continue
-        entries.append(([line], classify_line(line) is not None))
+        headers: list[tuple[int, int]] = []
+        for match in _RE_COMPACT_START.finditer(raw):
+            if (headers and match.start() < headers[-1][1]) or not _is_compact(match):
+                continue
+            headers.append((match.start(), match.end("header")))
+        boundaries = [start for start, _ in headers if start]
+        boundaries.extend(
+            match.start()
+            for match in _RE_DAMAGED_BOUNDARY.finditer(raw)
+            if match.start() and not any(start <= match.start() < end for start, end in headers)
+        )
+        boundaries.sort()
+        starts = [0, *boundaries]
+        for start, end in zip(starts, [*boundaries, len(raw)], strict=True):
+            line = raw[start:end].strip()
+            if entries and entries[-1][1] and not _starts_new_entry(line):
+                entries[-1][0].append(line)
+                continue
+            entries.append(([line], classify_line(line) is not None))
 
     frame: list[Entry] = []
     for parts, _is_msg in entries:
@@ -278,178 +340,20 @@ def frame_from_lines(lines: list[str]) -> list[Entry]:
         # the chat frame does not make text chat. Turning it into a Custom
         # message sent every loot, quest and combat line for translation, and
         # left the reader no way to say that the area is not on the chat.
-        frame.append(Entry(text=text, msg=classify_line(text), key=normalise_key(text)))
+        msg = classify_line(text)
+        compact = _compact_header(text)
+        clock = _RE_LEADING_CLOCK.match(text)
+        stamp = (
+            re.sub(r"\s+", "", compact["stamp"]).replace(".", ":")
+            if compact and compact["stamp"]
+            else clock[1]
+            if clock
+            else None
+        )
+        if msg and stamp and _RE_LOG_CLOCK.fullmatch(stamp):
+            msg = replace(msg, clock=stamp if stamp.count(":") == 2 else stamp + ":00")
+        # Confidence in the channel tag and optional metadata varies between
+        # reads. The compact header's speaker and body identify the message.
+        key = normalise_key(f"{msg.author.split('-', 1)[0]}: {msg.text}" if msg and compact else text)
+        frame.append(Entry(text, msg, key, stamp, compact is not None))
     return frame
-
-
-# ── frame diffing ────────────────────────────────────────────────────────────
-
-
-def _similar(a: str, b: str, threshold: float) -> bool:
-    if a == b:
-        return True
-    if not a or not b:
-        return False
-    # Cheap length gate before the quadratic comparison.
-    if min(len(a), len(b)) / max(len(a), len(b)) < threshold:
-        return False
-    return SequenceMatcher(None, a, b).ratio() >= threshold
-
-
-class ChatDiffer:
-    """Reports only the messages that appeared since the previous frame.
-
-    Each capture shows the whole chat window again, scrolled by however many
-    lines arrived. Which end the new lines enter from depends on the chat: the
-    game's default is the bottom, with everything above shifting up, but a chat
-    can be set to insert at the top and push the rest down. The differ does not
-    ask which; it tries both alignments and locks on the one that finds the
-    overlap, so a chat in either order works without a setting.
-
-    Comparison is fuzzy because the same line is rarely read identically twice.
-    """
-
-    #: Frames in a row that match neither order before the direction is forgotten.
-    _FORGET_AFTER = 3
-
-    def __init__(self, match_threshold: float = 0.82, memory: int = 300) -> None:
-        self._threshold = match_threshold
-        self._prev: list[Entry] = []
-        self._seen: deque[str] = deque(maxlen=memory)
-        self._primed = False
-        self._direction: str | None = None  # "bottom" | "top" once known
-        self._misses = 0
-
-    @property
-    def primed(self) -> bool:
-        """True once the first frame has been taken as the baseline."""
-        return self._primed
-
-    @property
-    def direction(self) -> str | None:
-        """Where new lines enter the chat, once it has been seen: "bottom" or "top"."""
-        return self._direction
-
-    def reset(self) -> None:
-        self._prev = []
-        self._seen.clear()
-        self._primed = False
-        self._direction = None
-        self._misses = 0
-
-    def baseline(self) -> list[ScreenMessage]:
-        """The messages that were already on screen when the first frame was taken.
-
-        They are not reported as new (translating the scrollback the user had
-        before starting would be noise), but the caller may want to show them.
-        """
-        return [e.msg for e in self._prev if e.msg is not None] if self._primed else []
-
-    def update(self, frame: list[Entry]) -> list[ScreenMessage]:
-        if not self._primed:
-            self._prime(frame)
-            return []
-        if not frame:
-            return []
-
-        fresh = self._new_entries(frame)
-        self._prev = frame
-        out: list[ScreenMessage] = []
-        for entry in fresh:
-            self._seen.append(entry.key)
-            if entry.msg is not None:
-                out.append(entry.msg)
-        return out
-
-    # internals -------------------------------------------------------------
-
-    def _prime(self, frame: list[Entry]) -> None:
-        self._prev = frame
-        for entry in frame:
-            self._seen.append(entry.key)
-        self._primed = True
-
-    def _was_seen(self, key: str) -> bool:
-        return any(_similar(key, old, 0.9) for old in self._seen)
-
-    def _new_entries(self, frame: list[Entry]) -> list[Entry]:
-        """The entries of `frame` that are new, oldest first."""
-        counts: dict[str, int] = {}
-        for direction in (self._direction,) if self._direction else ("bottom", "top"):
-            found = self._new_count(frame, direction)
-            if found is not None:
-                counts[direction] = found
-
-        if counts:
-            self._misses = 0
-            direction = self._choose(counts)
-            # Lock only on evidence: this order explains new lines and the other
-            # either found no overlap at all or found nothing new.
-            others = [c for d, c in counts.items() if d != direction]
-            if self._direction is None and counts[direction] > 0 and all(c == 0 for c in others):
-                self._direction = direction
-            return self._take(frame, direction, counts[direction])
-
-        # Neither order lines up with the last frame: a burst longer than the
-        # window, a cleared chat, or a misread frame. Filter what was already
-        # delivered, so a bad read cannot replay old lines.
-        self._misses += 1
-        if self._misses >= self._FORGET_AFTER:
-            self._direction = None
-        fresh = [e for e in frame if not self._was_seen(e.key)]
-        return fresh[::-1] if self._direction == "top" else fresh
-
-    @staticmethod
-    def _choose(counts: dict[str, int]) -> str:
-        if len(counts) == 1:
-            return next(iter(counts))
-        # Both orders found an overlap. With a window that is not full yet, the
-        # wrong order can "match" trivially by finding nothing new, so a result
-        # that does report new lines beats one that reports none; otherwise the
-        # smaller number of new lines wins, and the game's own order breaks a tie.
-        bottom, top = counts["bottom"], counts["top"]
-        if bottom == top:
-            return "bottom"
-        if bottom == 0:
-            return "top"
-        if top == 0:
-            return "bottom"
-        return "bottom" if bottom < top else "top"
-
-    @staticmethod
-    def _take(frame: list[Entry], direction: str, count: int) -> list[Entry]:
-        if count <= 0:
-            return []
-        if direction == "bottom":
-            return frame[len(frame) - count :]
-        return frame[:count][::-1]  # newest is first on screen; deliver oldest first
-
-    def _new_count(self, frame: list[Entry], direction: str) -> int | None:
-        """How many entries are new if new lines enter from `direction`, else None."""
-        prev = self._prev
-        if not prev:
-            return len(frame)
-        if direction == "bottom":
-            # The previous tail is the new head, shifted by however many arrived.
-            for shift in range(0, len(prev)):
-                overlap = len(prev) - shift
-                if overlap > len(frame):
-                    continue
-                if self._lines_match(prev[shift:], frame[:overlap]):
-                    return len(frame) - overlap
-            return None
-        # "top": the previous head is the new tail, pushed down by the new lines.
-        for pushed in range(0, len(frame)):
-            overlap = min(len(prev), len(frame) - pushed)
-            if overlap <= 0:
-                break
-            if self._lines_match(prev[:overlap], frame[pushed : pushed + overlap]):
-                return pushed
-        return None
-
-    def _lines_match(self, old: list[Entry], new: list[Entry]) -> bool:
-        matched = sum(1 for a, b in zip(old, new, strict=True) if _similar(a.key, b.key, self._threshold))
-        # One misread line in an otherwise matching overlap must not break the
-        # alignment, but a one- or two-line overlap has to match outright.
-        needed = len(old) if len(old) <= 2 else len(old) - 1
-        return matched >= needed

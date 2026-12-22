@@ -120,6 +120,32 @@ def entries(harness, text: str) -> list[tuple[str, str]]:
     return [(row.term, row.cell) for row in result.values()]
 
 
+def test_retail_travel_terms_are_tooltips_controlled_by_the_dictionary_switch():
+    harness = build({}, targetLocale="ruRU", mode="auto")
+    harness.load("Data/Slang.lua")
+    harness.load("Data/Mazz_Raid.lua")
+    db = harness.lua.globals().BabelChatDB
+    db.dict.settings.showSlang = True
+    db.dict.settings.showDungeons = True
+    harness.addon_table.RebuildMasterDict()
+
+    text = "spellbook port"
+    rendered, changed = gloss(harness, text)
+    assert changed and plain(rendered) == text
+    assert entries(harness, text) == [("spellbook", "Книга заклинаний"), ("port", "Портал")]
+    assert entries(harness, "Spell book, portal, teleport") == [
+        ("Spell book", "Книга заклинаний"),
+        ("portal", "Портал"),
+        ("teleport", "Телепорт"),
+    ]
+    assert gloss(harness, "|Hitem:123|h[Spellbook Port]|h report") == ("|Hitem:123|h[Spellbook Port]|h report", False)
+
+    db.companion.enabled = True
+    assert gloss(harness, text) == (rendered, True)
+    db.dict.enabled = False
+    assert gloss(harness, text) == (text, False)
+
+
 # ── what a marked line is ────────────────────────────────────────────────────
 
 
@@ -423,42 +449,6 @@ def test_a_non_string_does_not_raise():
 
 
 # ── who speaks: the addon or the overlay ─────────────────────────────────────
-
-
-def test_the_marks_stay_out_when_the_companion_is_set_up():
-    """Both were printing an answer for the same message: tints and tooltips in
-    chat, a full sentence in the overlay."""
-    h = build({"ty": "спасибо"}, mode="auto")
-    h.lua.execute("BabelChatDB.companion.enabled = true")
-
-    _text, changed = gloss(h, "ty")
-
-    assert changed is False
-    assert entries(h, "ty") == []
-
-
-def test_the_marks_appear_when_the_companion_is_not_set_up():
-    text, changed = gloss(build({"ty": "спасибо"}, mode="auto"), "ty")
-
-    assert changed is True
-
-
-def test_always_overrides_the_companion():
-    h = build({"ty": "спасибо"}, mode="always")
-    h.lua.execute("BabelChatDB.companion.enabled = true")
-
-    _text, changed = gloss(h, "ty")
-
-    assert changed is True
-
-
-def test_the_mode_defaults_to_auto_when_the_saved_config_predates_it():
-    h = build({"ty": "спасибо"})
-    h.lua.execute("BabelChatDB.dict.mode = nil; BabelChatDB.companion.enabled = true")
-
-    _text, changed = gloss(h, "ty")
-
-    assert changed is False, "an older config must not start double-printing"
 
 
 def test_a_disabled_dictionary_marks_nothing():

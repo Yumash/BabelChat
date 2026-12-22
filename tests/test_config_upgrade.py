@@ -205,29 +205,6 @@ def test_no_channel_label_still_claims_a_channel_that_moved_out_of_it():
         assert yell.lower() not in say.lower(), f"the Say label still claims Yell in {language}: {say!r}"
 
 
-def test_every_enabled_toggle_gets_a_filter_tab_that_can_show_it():
-    """A message with no tab of its own only appears under "All", so a user who
-    switches to any tab stops seeing it. Custom and Emote had exactly that: two
-    new channels added to the parser, and none of the overlay's four tables
-    updated."""
-    pytest.importorskip("PyQt6")
-    import os
-
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from app.main import _enabled_filter_names
-    from app.overlay import _FILTER_CHANNELS
-    from app.parser import Channel
-
-    everything = AppConfig(**{toggle.field: True for toggle in CHANNEL_TOGGLES})
-    tabs = _enabled_filter_names(everything)
-
-    for toggle in CHANNEL_TOGGLES:
-        assert toggle.tab in tabs, f"{toggle.field} is on but its tab is not offered"
-        shown = _FILTER_CHANNELS.get(toggle.tab, set())
-        for name in toggle.channels:
-            assert Channel[name] in shown, f"the {toggle.tab} tab does not show {name}"
-
-
 def test_every_channel_has_a_colour_and_a_prefix_in_the_overlay():
     """Without them a channel renders in Say's white with an empty prefix —
     indistinguishable from someone talking next to you, which is the wrong thing

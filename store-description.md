@@ -21,7 +21,7 @@ The line keeps its own words — nothing is appended, no second line, no arrows.
 The message reads as typed, copy-chat still works, and a busy Trade channel
 stays a Trade channel.
 
-That is the **addon on its own** — 436 gaming terms in 14 languages. No account,
+That is the **addon on its own** — 438 gaming terms in 14 languages. No account,
 no key, no companion app, nothing to configure.
 
 Add the **free companion app** and whole sentences get translated too, in an
@@ -79,7 +79,7 @@ regardless.
 
 ## What's in the glossary
 
-**436 terms across 13 categories, in 14 languages**, plus every zone and item-set
+**438 terms across 13 categories, in 14 languages**, plus every zone and item-set
 name from LibBabble.
 
 | Category | Examples | Terms |
@@ -87,7 +87,7 @@ name from LibBabble.
 | Social | ty, gg, brb, wp, omw, cya, pls | 83 |
 | Raid & dungeon | wipe, prog, soak, kite, brez, pull, adds | 63 |
 | Classes & specs | dk, ret, bm, disc, resto | 59 |
-| Slang | ez, copium, bricked, w2w, gogo | 49 |
+| Slang | ez, copium, bricked, w2w, gogo | 51 |
 | Combat | aggro, aoe, cc, dot, purge, arena | 39 |
 | Groups | lfm, lf1m, inv, pug, mythic, heroic | 36 |
 | Endgame & Midnight | delve, m+, keystone, catalyst, timed, chest | 26 |
@@ -122,9 +122,8 @@ know.
   on the tooltip, and nothing is written after the message.
 - **At most three terms per line**, the first three in the message, so a line of
   chat does not turn into a wall of highlights.
-- **The addon goes quiet when the app is running**, so the same message isn't
-  answered twice in different words. Override it in `/babel config` if you want
-  both.
+- **One dictionary switch.** Use `/babel off` to turn off in-game hints while
+  using the overlay, and `/babel on` to return to the in-game glossary.
 
 ---
 
@@ -189,7 +188,7 @@ BabelChat подсвечивает термины, которые знает, а
 ни стрелок. Сообщение читается по-прежнему, чат копируется, Торговля остаётся
 Торговлей.
 
-Так работает сам аддон: 436 игровых сокращений на 14 языках. Ему не нужны ни
+Так работает сам аддон: 438 игровых сокращений на 14 языках. Ему не нужны ни
 аккаунт, ни ключи, ни настройка.
 
 Поставь рядом бесплатное приложение-компаньон, и переводиться начнут целые
@@ -237,7 +236,7 @@ BabelChat подсвечивает термины, которые знает, а
 
 ## Что в словаре
 
-436 терминов, 13 категорий, 14 языков. Плюс названия зон и комплектов из
+438 терминов, 13 категорий, 14 языков. Плюс названия зон и комплектов из
 LibBabble. Любую категорию можно выключить отдельно.
 
 | Категория | Примеры | Терминов |
@@ -245,7 +244,7 @@ LibBabble. Любую категорию можно выключить отде�
 | Общение | ty, gg, brb, wp, omw, cya, pls | 83 |
 | Рейды и подземелья | wipe, prog, soak, kite, brez, pull, adds | 63 |
 | Классы и специализации | dk, ret, bm, disc, resto | 59 |
-| Сленг | ez, copium, bricked, w2w, gogo | 49 |
+| Сленг | ez, copium, bricked, w2w, gogo | 51 |
 | Бой | aggro, aoe, cc, dot, purge, arena | 39 |
 | Группы | lfm, lf1m, inv, pug, mythic, heroic | 36 |
 | Эндгейм и Midnight | delve, m+, keystone, catalyst, timed | 26 |

@@ -10,7 +10,7 @@ local locale = GetLocale()
 -- DEFAULT ENGLISH (enUS / enGB)
 -- ==========================================
 L["UI_TITLE"] = "BabelChat Configuration"
-L["UI_ENABLE_TEXT"] = " Enable Dictionary Translation"
+L["UI_ENABLE_TEXT"] = " Enable in-game glossary"
 L["UI_COLOR_LABEL"] = "Translation Color:"
 L["UI_COLOR_BTN"] = "Choose Color"
 L["UI_LANG_LABEL"] = "Translate to:"
@@ -24,11 +24,11 @@ L["SLASH_TEST_ORIGINAL"] = "Original: "
 L["SLASH_TEST_RESULT"] = "Result: "
 L["SLASH_TEST_ERROR"] = "Translations disabled."
 L["TEST_NO_MATCH"] = "No dictionary matches found."
-L["TEST_SUPPRESSED"] = "The companion app is running, so the gloss stays out of chat and the overlay answers instead. Tick \"show the gloss even when the app is running\" in /babel config if you want both."
+
 L["HELP_HEADER"] = "--- BabelChat Help ---"
 L["HELP_CONFIG_MSG"] = "Opens options panel."
 L["HELP_ONOFF_MSG"] = "Enable or disable translations."
-L["HELP_TEST_MSG"] = "Perform a translation test."
+L["HELP_TEST_MSG"] = "Test the glossary, optionally with your own text."
 L["HELP_COMPANION_MSG"] = "Show companion app buffer status."
 
 -- Categories
@@ -49,8 +49,8 @@ L["CAT_STATUS"] = "Status / States"
 L["CAT_SLANG"] = "Slang & Shortcuts"
 L["CAT_ENDGAME"] = "Endgame"
 L["GEN_HEADER"] = "General"
-L["UI_ALWAYS_GLOSS"] = " Show the gloss even when the app is running"
-L["TT_ALWAYS_GLOSS"] = "Off by default: the companion overlay already shows a full translation of the same message, so the in-chat gloss stays quiet while the app is set up."
+
+
 
 -- Channels
 L["CH_SAY"] = "Say"
@@ -99,8 +99,10 @@ L["TT_CH_EMOTE"] = "Translate emotes."
 
 -- Companion
 L["COMP_HEADER"] = "Companion App"
-L["COMP_ENABLE"] = " Enable Companion Buffer"
-L["TT_COMP_ENABLE"] = "Write chat messages to memory buffer for the companion overlay app."
+L["COMP_DESCRIPTION"] = "The desktop app reads the selected chat area and translates full messages in an overlay. Turn off the in-game glossary when using the overlay."
+L["COMP_DOWNLOAD"] = "Download link (copy with Ctrl+C)"
+
+
 L["COMP_STATUS"] = "Buffer: %d messages, seq %d"
 L["COMP_NOT_RUNNING"] = "Companion buffer is disabled."
 
@@ -143,7 +145,7 @@ L["WELCOME_SETTINGS"] = "Settings"
 -- ==========================================
 if locale == "ruRU" then
     L["UI_TITLE"] = "Настройки BabelChat"
-    L["UI_ENABLE_TEXT"] = " Включить словарный перевод"
+    L["UI_ENABLE_TEXT"] = " Включить словарь в игре"
     L["UI_COLOR_LABEL"] = "Цвет перевода:"
     L["UI_COLOR_BTN"] = "Выбрать цвет"
     L["UI_LANG_LABEL"] = "Переводить на:"
@@ -157,11 +159,11 @@ if locale == "ruRU" then
     L["SLASH_TEST_RESULT"] = "Результат: "
     L["SLASH_TEST_ERROR"] = "Переводы отключены."
     L["TEST_NO_MATCH"] = "Совпадений в словаре не найдено."
-    L["TEST_SUPPRESSED"] = "Приложение-компаньон запущено, поэтому в чат подсказка не выводится — отвечает оверлей. Нужны оба — включи «Показывать подсказку, даже когда работает приложение» в /babel config."
+
     L["HELP_HEADER"] = "--- Помощь BabelChat ---"
     L["HELP_CONFIG_MSG"] = "Открыть настройки."
     L["HELP_ONOFF_MSG"] = "Включить или выключить переводы."
-    L["HELP_TEST_MSG"] = "Запустить тест перевода."
+    L["HELP_TEST_MSG"] = "Проверить словарь. После /babel test можно указать свой текст."
     L["HELP_COMPANION_MSG"] = "Показать статус буфера компаньона."
 
     L["CAT_HEADER"] = "Категории для перевода:"
@@ -181,8 +183,8 @@ if locale == "ruRU" then
     L["CAT_SLANG"] = "Сленг и сокращения"
     L["CAT_ENDGAME"] = "Эндгейм"
     L["GEN_HEADER"] = "Основные"
-    L["UI_ALWAYS_GLOSS"] = " Показывать подсказку, даже когда работает приложение"
-    L["TT_ALWAYS_GLOSS"] = "По умолчанию выключено: оверлей компаньона и так показывает полный перевод того же сообщения, поэтому подсказка в чате молчит, пока приложение настроено."
+
+
 
     L["CH_SAY"] = "Сказать"
     L["CH_YELL"] = "Крик"
@@ -228,8 +230,10 @@ if locale == "ruRU" then
     L["TT_CH_EMOTE"] = "Переводить эмоции."
 
     L["COMP_HEADER"] = "Приложение-компаньон"
-    L["COMP_ENABLE"] = " Включить буфер компаньона"
-    L["TT_COMP_ENABLE"] = "Записывать сообщения чата в буфер памяти для оверлея компаньона."
+    L["COMP_DESCRIPTION"] = "Компаньон считывает выбранную область чата и переводит реплики целиком в оверлее. При работе с оверлеем выключите словарь в игре."
+    L["COMP_DOWNLOAD"] = "Ссылка на скачивание (Ctrl+C)"
+
+
     L["COMP_STATUS"] = "Буфер: %d сообщений, seq %d"
     L["COMP_NOT_RUNNING"] = "Буфер компаньона отключён."
 
@@ -269,7 +273,7 @@ if locale == "ruRU" then
 -- ==========================================
 elseif locale == "esES" or locale == "esMX" then
     L["UI_TITLE"] = "Configuración de BabelChat"
-    L["UI_ENABLE_TEXT"] = " Activar Traducción por Diccionario"
+    L["UI_ENABLE_TEXT"] = " Activar el glosario del juego"
     L["UI_COLOR_LABEL"] = "Color de la traducción:"
     L["UI_COLOR_BTN"] = "Elegir Color"
     L["UI_LANG_LABEL"] = "Traducir a:"
@@ -283,11 +287,11 @@ elseif locale == "esES" or locale == "esMX" then
     L["SLASH_TEST_RESULT"] = "Resultado: "
     L["SLASH_TEST_ERROR"] = "Traducciones desactivadas."
     L["TEST_NO_MATCH"] = "No se encontraron coincidencias."
-    L["TEST_SUPPRESSED"] = "La app acompañante está activa, así que la glosa no sale en el chat y responde el overlay. Marca «mostrar la glosa aunque la app esté activa» en /babel config si quieres ambas."
+
     L["HELP_HEADER"] = "--- Ayuda de BabelChat ---"
     L["HELP_CONFIG_MSG"] = "Abre el panel de opciones."
     L["HELP_ONOFF_MSG"] = "Activa o desactiva las traducciones."
-    L["HELP_TEST_MSG"] = "Realiza una prueba de traducción."
+    L["HELP_TEST_MSG"] = "Prueba el glosario; puedes indicar tu propio texto."
     L["HELP_COMPANION_MSG"] = "Muestra el estado del buffer del acompañante."
 
     L["CAT_HEADER"] = "Categorías a traducir:"
@@ -307,8 +311,8 @@ elseif locale == "esES" or locale == "esMX" then
     L["CAT_SLANG"] = "Jerga y atajos"
     L["CAT_ENDGAME"] = "Contenido final"
     L["GEN_HEADER"] = "General"
-    L["UI_ALWAYS_GLOSS"] = " Mostrar la glosa aunque la app esté activa"
-    L["TT_ALWAYS_GLOSS"] = "Desactivado por defecto: el overlay ya muestra una traducción completa del mismo mensaje."
+
+
 
     L["CH_SAY"] = "Decir"
     L["CH_YELL"] = "Gritar"
@@ -354,8 +358,10 @@ elseif locale == "esES" or locale == "esMX" then
     L["TT_CH_EMOTE"] = "Traducir emotes."
 
     L["COMP_HEADER"] = "App Acompañante"
-    L["COMP_ENABLE"] = " Activar Buffer del Acompañante"
-    L["TT_COMP_ENABLE"] = "Escribir mensajes de chat en el buffer de memoria para la app overlay."
+    L["COMP_DESCRIPTION"] = "La app lee la zona de chat seleccionada y traduce mensajes completos en una superposición. Desactiva el glosario del juego si usas la superposición."
+    L["COMP_DOWNLOAD"] = "Enlace de descarga (Ctrl+C)"
+
+
     L["COMP_STATUS"] = "Buffer: %d mensajes, seq %d"
     L["COMP_NOT_RUNNING"] = "El buffer del acompañante está desactivado."
 

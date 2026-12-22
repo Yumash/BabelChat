@@ -104,6 +104,9 @@ def test_a_chat_line_after_text_that_is_not_chat_is_delivered_on_its_own() -> No
 def test_the_overlays_own_rows_are_never_read_back_as_chat() -> None:
     """If the capture region overlaps the overlay, its rows must be ignored."""
     assert classify_line("[G] Thrall: anyone up for keys?  →  кто-нибудь за ключи?") is None
+    game = "[22:19:57] [R] [Bran-TarrenMill]: need a tank"
+    captured = frame_from_lines([game, "22:20 [R] Ren: anyone?", "   → есть кто?"])
+    assert [entry.text for entry in captured] == [game]
 
 
 # ── public channels use the shared classifier ────────────────────────────────
@@ -206,6 +209,20 @@ def test_low_confidence_boxes_are_dropped() -> None:
     assert boxes_to_lines(boxes) == ["real text"]
 
 
+def test_a_vertical_column_of_badges_does_not_contaminate_the_middle_row() -> None:
+    boxes = [
+        _box(0, 0, 12, 72, "RRRR"),
+        _box(20, 0, 200, 17, "[90:Bran-Tar:2]: first"),
+        _box(20, 20, 200, 37, "[90:Ren-Def:3]: second"),
+        _box(20, 40, 200, 57, "[90:Stiv-Bur:2]: third"),
+    ]
+    assert boxes_to_lines(boxes) == [
+        "[90:Bran-Tar:2]: first",
+        "[90:Ren-Def:3]: second",
+        "[90:Stiv-Bur:2]: third",
+    ]
+
+
 def test_no_boxes_no_lines() -> None:
     assert boxes_to_lines([]) == []
 
@@ -225,6 +242,118 @@ def test_a_wrapped_message_is_one_entry() -> None:
     assert frame[0].msg is not None
     assert frame[0].msg.text == "this is a long message that the chat frame had to wrap onto a second line"
     assert frame[1].msg is not None and frame[1].msg.author == "Jaina"
+
+
+def test_retail_raid_headers_survive_ocr_row_merging_and_tag_loss() -> None:
+    frame = frame_from_lines(
+        [
+            "[22:19:57] [Bran-TarrenMill: dying from tank mechanics at 20:00",
+            "on the next pull [22:20:32] RRRRR [90:Ren-Def:3]: anyone? "
+            "22:20:35][Rj [90:Stiv-Bur:2]: why do you need a trinket?",
+        ]
+    )
+    assert [(entry.msg.token, entry.msg.author, entry.msg.text) for entry in frame if entry.msg] == [
+        ("CHANNEL:0:OCR", "Bran-TarrenMill", "dying from tank mechanics at 20:00 on the next pull"),
+        ("RAID", "Ren-Def", "anyone?"),
+        ("RAID", "Stiv-Bur", "why do you need a trinket?"),
+    ]
+
+
+def test_retail_rereads_are_ignored_but_the_same_message_at_a_new_time_is_new() -> None:
+    differ = ChatDiffer()
+    before = "[22:20:32] [R] [90:Ren-Def:3]: anyone?"
+    reread = "22:20:32 [90:Ren-Def:3]: anyone?"
+    repeat = "[22:20:47] [R] [90:Ren-Def:3]: anyone?"
+    differ.update(frame_from_lines([before]))
+    assert differ.update(frame_from_lines([reread])) == []
+    assert [message.text for message in differ.update(frame_from_lines([reread, repeat]))] == ["anyone?"]
+    assert differ.update(frame_from_lines([before, repeat])) == []
+    assert [message.text for message in differ.update(frame_from_lines([repeat.replace("20:47", "21:07")]))] == [
+        "anyone?"
+    ]
+
+
+def test_retail_recovers_ocr_damaged_inline_headers_even_without_a_clock() -> None:
+    frame = frame_from_lines(
+        [
+            "[22:27:30] [90:Bran-Tar:2]: ready for 20:00 "
+            "22:27.53 90: Syne-Sto:2]: can u sum me? "
+            "22:30:001 [90:Bran-Tar:2]: haa haa RRRRRRRRRRR [90:Ren-Def:3]: thanks",
+        ]
+    )
+    assert [(entry.stamp, entry.msg.author, entry.msg.text) for entry in frame if entry.msg] == [
+        ("22:27:30", "Bran-Tar", "ready for 20:00"),
+        ("22:27:53", "Syne-Sto", "can u sum me?"),
+        ("22:30:00", "Bran-Tar", "haa haa"),
+        (None, "Ren-Def", "thanks"),
+    ]
+    parsed = parse_line(frame[1].msg.to_log_line() or "")
+    assert parsed is not None and parsed.timestamp.endswith("22:27:53.000")
+
+
+def test_retail_does_not_replay_a_row_which_disappeared_inside_an_overlap() -> None:
+    d = ChatDiffer()
+    original = "22:30:00 [90:Ren-Def:3]: any healers?"
+    new = "22:30:02 [90:Bran-Tar:2]: me"
+    d.update(frame_from_lines(["22:29:59 [90:Syne-Sto:2]: ready", original]))
+    assert [m.text for m in d.update(frame_from_lines([original, new]))] == ["me"]
+    assert d.update(frame_from_lines([new])) == []
+    assert d.update(frame_from_lines([new, "22:30:001 [90:Ren-Defias:3]: any healers?"])) == []
+    assert [m.text for m in d.update(frame_from_lines([new, "22:30:09 [90:Ren-Defias:3]: any healers?"]))] == [
+        "any healers?"
+    ]
+
+
+def test_unstamped_retail_rows_need_an_additional_visible_occurrence() -> None:
+    d = ChatDiffer()
+    old = "[90:Ren-Def:3]: thanks"
+    anchor = "[90:Bran-Tar:2]: ready"
+    d.update(frame_from_lines([old, anchor]))
+    assert d.update(frame_from_lines([anchor])) == []
+    assert d.update(frame_from_lines([anchor, "[90:Ren-Defias:3]: thanks"])) == []
+    assert [m.text for m in d.update(frame_from_lines([anchor, old, old]))] == ["thanks"]
+
+
+def test_retail_ocr_badges_and_broken_clocks_are_metadata_and_never_player_names() -> None:
+    rows = frame_from_lines(
+        [
+            "[22:46: 37] [R]",
+            "[22:48: 55] [RJ] [Stivoor-BurningLegion]: XD "
+            "22:49:04 [Ri [Eli traaxx-Archimonde]: ready "
+            "22:49: 15 [R] [Bur germeat-Tarren Mill]: why u dieing?>",
+            "22:49:16 [R] [90:???]: cropped",
+        ]
+    )
+    assert [(row.msg.author, row.msg.text) for row in rows if row.msg] == [
+        ("Stivoor-BurningLegion", "XD"),
+        ("Elitraaxx-Archimonde", "ready"),
+        ("Burgermeat-TarrenMill", "why u dieing?>"),
+    ]
+
+
+def test_scrolling_real_retail_lines_preserves_body_identity_across_ocr_variants() -> None:
+    first = "[22:19:57] [R] [Bran-TarrenMill: dying from tank mechanics"
+    second = "[22:20:32] [R] [90:Ren-Def:3]: anyrnna, lol lol = Loл"
+    third = "22:20:351 R [90:Stiv-Bur:2]: why do you need a trinket?"
+    fourth = "22:20:471 R [90:Ren-Def:3]: memory"
+    fifth = "[22:21:071 f90:Bran-Tar:2]: healing potion"
+    difer = ChatDiffer()
+    assert difer.update(frame_from_lines([first, second])) == []
+    assert [m.text for m in difer.update(frame_from_lines([first, second, third]))] == ["why do you need a trinket?"]
+    assert [
+        m.text
+        for m in difer.update(
+            frame_from_lines(
+                [
+                    "[22:20:32] [90:Ren-Def:3] anyrnna, lo lol= Loл",
+                    "22:20:35] [R [90:Stiv-Bur:2]: why do you need a trinket?",
+                    fourth,
+                ]
+            )
+        )
+    ] == ["memory"]
+    assert [m.text for m in difer.update(frame_from_lines([third, fourth, fifth]))] == ["healing potion"]
+    assert difer.update(frame_from_lines([third, fourth, fifth])) == []
 
 
 def test_a_system_line_is_not_glued_onto_the_message_above_it() -> None:

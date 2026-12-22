@@ -12,7 +12,7 @@ addon/BabelChat/
 ├── CompanionBuffer.lua # Ring buffer for companion app (ReadProcessMemory)
 ├── Config.lua          # Settings UI panel (Interface > AddOns > BabelChat)
 ├── Locales.lua         # UI strings (EN, RU, ES)
-├── Data/               # 13 dictionary files (436 terms × 14 languages)
+├── Data/               # 13 dictionary files (438 terms × 14 languages)
 ├── Libs/               # Embedded libraries (LibStub, LibBabble, LibDBIcon, etc.)
 └── img/icon.tga        # Addon icon (128x128 TGA, tools/make_addon_icon.py)
 ```

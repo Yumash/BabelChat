@@ -34,6 +34,24 @@ local function AddTooltip(frame, text)
     end)
 end
 
+local function CreateCopyBox(panel, name, url)
+    local box = CreateFrame("EditBox", name, panel, "InputBoxTemplate")
+    box:SetSize(370, 20)
+    box:SetAutoFocus(false)
+    box:SetText(url)
+    box:SetCursorPosition(0)
+    box:SetScript("OnTextChanged", function(self, userInput)
+        if userInput then
+            self:SetText(url)
+            self:SetCursorPosition(0)
+        end
+    end)
+    box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    AddTooltip(box, L["TT_ABOUT_LINK"])
+    return box
+end
+
 function addonTable.CreateConfigUI()
     local db = BabelChatDB
     local canvas = CreateFrame("Frame", "BabelChatPanel", UIParent)
@@ -85,19 +103,6 @@ function addonTable.CreateConfigUI()
     mainCB:SetChecked(db.dict.enabled)
     mainCB:SetScript("OnClick", function(self) db.dict.enabled = self:GetChecked() end)
     AddTooltip(mainCB, L["TT_ENABLE"])
-
-    -- The gloss and the overlay answer the same question, so by default only
-    -- one of them speaks. This is the escape hatch for players who want both.
-    yOffset = yOffset - 24
-    local alwaysCB = CreateFrame("CheckButton", "WCT_AlwaysGlossCB", panel, "InterfaceOptionsCheckButtonTemplate")
-    alwaysCB:SetPoint("TOPLEFT", 16, yOffset)
-    _G[alwaysCB:GetName() .. "Text"]:SetText(L["UI_ALWAYS_GLOSS"])
-    _G[alwaysCB:GetName() .. "Text"]:SetFontObject("GameFontHighlightSmall")
-    alwaysCB:SetChecked(db.dict.mode == "always")
-    alwaysCB:SetScript("OnClick", function(self)
-        db.dict.mode = self:GetChecked() and "always" or "auto"
-    end)
-    AddTooltip(alwaysCB, L["TT_ALWAYS_GLOSS"])
 
     -- Color button
     local colorBtn = CreateFrame("Button", "WCT_ColorBtn", panel, "UIPanelButtonTemplate")
@@ -328,25 +333,22 @@ function addonTable.CreateConfigUI()
     compHeader:SetPoint("TOPLEFT", 16, yOffset)
     compHeader:SetText("|cffd597ff" .. L["COMP_HEADER"] .. "|r")
 
-    yOffset = yOffset - 25
-    local compCB = CreateFrame("CheckButton", "WCT_CompEnableCB", panel, "InterfaceOptionsCheckButtonTemplate")
-    compCB:SetPoint("TOPLEFT", 16, yOffset)
-    _G[compCB:GetName() .. "Text"]:SetText(L["COMP_ENABLE"])
-    compCB:SetChecked(db.companion.enabled)
-    compCB:SetScript("OnClick", function(self)
-        db.companion.enabled = self:GetChecked()
-        if db.companion.enabled then
-            addonTable.StartBufferFlush()
-        else
-            addonTable.StopBufferFlush()
-        end
-    end)
-    AddTooltip(compCB, L["TT_COMP_ENABLE"])
+    local compDescription = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    compDescription:SetPoint("TOPLEFT", compHeader, "BOTTOMLEFT", 0, -8)
+    compDescription:SetWidth(500)
+    compDescription:SetJustifyH("LEFT")
+    compDescription:SetText(L["COMP_DESCRIPTION"])
+
+    local download = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    download:SetPoint("TOPLEFT", compDescription, "BOTTOMLEFT", 0, -10)
+    download:SetText(L["COMP_DOWNLOAD"])
+    local compLink = CreateCopyBox(panel, "WCT_CompanionDownload", "https://github.com/Yumash/BabelChat/releases")
+    compLink:SetPoint("TOPLEFT", download, "BOTTOMLEFT", 3, -5)
 
     -- ════════════════════════════════════
     -- SECTION 6: ABOUT
     -- ════════════════════════════════════
-    yOffset = yOffset - 30
+    yOffset = yOffset - 96
 
     -- Separator
     local line5 = panel:CreateTexture(nil, "ARTWORK")
@@ -389,23 +391,8 @@ function addonTable.CreateConfigUI()
         caption:SetWidth(120)
         caption:SetJustifyH("LEFT")
 
-        local box = CreateFrame("EditBox", "WCT_Link" .. index, panel, "InputBoxTemplate")
+        local box = CreateCopyBox(panel, "WCT_Link" .. index, link.url)
         box:SetPoint("TOPLEFT", 140, yOffset)
-        box:SetSize(370, 20)
-        box:SetAutoFocus(false)
-        box:SetText(link.url)
-        box:SetCursorPosition(0)
-        -- Read-only in effect: any edit snaps back, so a stray keystroke cannot
-        -- turn the address into something that no longer goes anywhere.
-        box:SetScript("OnTextChanged", function(self, userInput)
-            if userInput then
-                self:SetText(link.url)
-                self:SetCursorPosition(0)
-            end
-        end)
-        box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-        box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-        AddTooltip(box, L["TT_ABOUT_LINK"])
     end
 
     -- ════════════════════════════════════
