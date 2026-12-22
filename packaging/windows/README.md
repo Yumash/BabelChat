@@ -17,7 +17,7 @@ Copy-Item -Recurse addon\BabelChat dist\installer\addon\BabelChat
 3. Compile (Inno Setup 6, `iscc` on PATH):
 
 ```powershell
-iscc /DMyAppVersion=3.5.0-alpha.2 `
+iscc /DMyAppVersion=3.5.0-alpha.3 `
   /DStagingDir="$PWD\dist\installer" `
   /DOutputDir="$PWD\dist" `
   packaging\windows\BabelChat.iss

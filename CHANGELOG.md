@@ -8,9 +8,10 @@ ship under the same number.
 
 ---
 
-## Unreleased — OCR alpha
+## [3.5.0-alpha.3] — 2026-12-22
 
-Changes on `alpha-ocr` are recorded here until the next prerelease is packaged.
+> **Test build.** This prerelease incorporates feedback from a Retail raid.
+> [Release notes in Russian](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.3/CHANGELOG_ru.md).
 
 ### Fixed
 
