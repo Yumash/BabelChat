@@ -55,8 +55,6 @@ In WoW: ESC → Interface → AddOns → BabelChat
 | `/babel config` | Open WoW settings panel |
 | `/babel on` / `off` | Toggle dictionary translation |
 | `/babel test` or `/babel test spellbook port` | Test the glossary in your own chat window |
-| `/babel companion` | Show companion buffer status |
-| `/babel poll on` / `off` | Toggle GetMessageInfo fallback |
 | `/babel log on` / `off` | Toggle chat file logging |
 
 ## config.json

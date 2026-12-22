@@ -55,7 +55,6 @@ class PipelineConfig:
     skip_own_messages: bool = True
     translation_enabled: bool = True
     db_path: str = field(default_factory=lambda: DEFAULT_DB_PATH)
-    use_memory_reader: bool = False  # Kept for rollback; hard OCR-only ignores it
     # Product path is always "ocr" (decision #21). "memory" is coerced away.
     capture_source: str = "ocr"
     ocr_region: dict = field(default_factory=dict)
@@ -100,11 +99,9 @@ class TranslationPipeline:
         # itertools.count is thread-safe in CPython (atomic C-level next())
         self._msg_id_counter = itertools.count(1)
 
-        # Memory reader (optional, real-time delivery)
         #: Channels already named as switched off, so the notice appears once
         #: rather than on every message.
         self._reported_off_channels: set = set()
-        self._memory_watcher = None
         self._ocr_watcher = None
         self._started = False
         self._delivery: TranslationDelivery | None = None
@@ -144,11 +141,7 @@ class TranslationPipeline:
         )
 
     def _build_source(self, config: PipelineConfig) -> None:
-        """Create the live OCR chat source.
-
-        Memory reading is disabled as an experiment (decision #21): this never
-        constructs MemoryChatWatcher, even if the config still says "memory".
-        """
+        """Create the live OCR chat source, including for legacy settings."""
         config.capture_source = "ocr"
         token = object()
         self._source_token = token
@@ -200,7 +193,7 @@ class TranslationPipeline:
         already chooses which channels are visible in the game's own chat
         settings, and a second, invisible filter here could only make a message
         they can see on screen silently fail to arrive. The toggles are for the
-        memory and log sources, which see every channel whether it is shown or not.
+        chat log, which sees every channel whether it is shown or not.
         """
         return config.capture_source == "ocr" or channel in config.enabled_channels
 
@@ -220,11 +213,9 @@ class TranslationPipeline:
             self._on_message(TranslatedMessage(original=msg, translation=None, msg_id=next(self._msg_id_counter)))
 
     def _stop_source(self, *, clear: bool = True) -> None:
-        for watcher in (self._memory_watcher, self._ocr_watcher):
-            if watcher is not None:
-                watcher.stop()
+        if self._ocr_watcher is not None:
+            self._ocr_watcher.stop()
         if clear:
-            self._memory_watcher = None
             self._ocr_watcher = None
             # Whatever a thread still winding down hands over is not wanted.
             self._source_token = None
@@ -248,13 +239,6 @@ class TranslationPipeline:
             self._ocr_watcher.start()  # problems are reported through .problem, never raised
             logger.info("Pipeline started (screen capture)")
             return True
-        if self._memory_watcher is not None:
-            try:
-                self._memory_watcher.start()
-                logger.info("Pipeline started (memory reader only)")
-                return True
-            except (RuntimeError, OSError) as e:
-                logger.warning("Memory reader failed to start: %s", e)
         return False
 
     def source_status(self) -> str:
@@ -275,8 +259,8 @@ class TranslationPipeline:
 
     @property
     def chat_source(self):
-        """The live source (screen or memory), for status display. May be None."""
-        return self._ocr_watcher or self._memory_watcher
+        """The screen source for status display. May be None."""
+        return self._ocr_watcher
 
     @property
     def translation_enabled(self) -> bool:
@@ -300,12 +284,9 @@ class TranslationPipeline:
         # user's live TL toggle (and desync the toggle button) on settings save.
         config.translation_enabled = self._config.translation_enabled
         config.capture_source = "ocr"  # decision #21: memory is not a product path
-        old_source = self._config.capture_source
         self._config = config
         self._detector.own_language = config.own_language
-        if config.capture_source != old_source:
-            self._switch_source(config)
-        elif self._ocr_watcher is not None:
+        if self._ocr_watcher is not None:
             self._ocr_watcher.configure(self._ocr_settings(config))
         if old_own != config.own_language:
             logger.info("Own language changed: %s -> %s", old_own, config.own_language)
@@ -368,15 +349,13 @@ class TranslationPipeline:
         self,
         line: str,
         *,
-        dict_translated: bool = False,
         from_screen: bool = False,
         screen_clock: str | None = None,
         **_kwargs: object,
     ) -> None:
-        """Process a new line from the chat log, the memory reader or the screen.
+        """Process a new line from the chat log or the screen.
 
-        `dict_translated` means the addon's dictionary already translated this
-        message inline in chat; `from_screen` picks the short repeat window.
+        Screen messages use their own repeat window.
         """
         token = self._source_token
         logger.debug("New line (%d chars)", len(line))
@@ -420,11 +399,10 @@ class TranslationPipeline:
         # INFO — the default level — so a user who had unticked Whispers still
         # got other people's whispers written to their log file.
         logger.debug(
-            "Parsed: [%s] %s: %s (dict=%s)",
+            "Parsed: [%s] %s: %s",
             msg.channel.value,
             msg.author,
             msg.text[:_LOG_PREVIEW],
-            dict_translated,
         )
 
         # NPC filter: NPC names contain spaces (e.g. "High King Anduin"),
@@ -435,8 +413,6 @@ class TranslationPipeline:
 
         # Own messages — show in overlay but skip translation when configured
         own_char = cfg.own_character
-        if not own_char and self._memory_watcher:
-            own_char = self._memory_watcher.player_name
         if cfg.skip_own_messages and own_char and msg.author == own_char:
             logger.debug("Skip own message (no translate): %s", msg.text[:_LOG_PREVIEW])
             self._on_message(TranslatedMessage(original=msg, translation=None))
@@ -446,11 +422,6 @@ class TranslationPipeline:
         if not cfg.translation_enabled:
             self._on_message(TranslatedMessage(original=msg, translation=None))
             return
-
-        # The addon's own dictionary gloss is not a translation: the line goes
-        # to the translator like any other.
-        if dict_translated:
-            logger.debug("Dict message ignored, translating instead: %s", msg.text[:_LOG_PREVIEW])
 
         # Clean and validate text
         cleaned_text = clean_message_text(msg.text)

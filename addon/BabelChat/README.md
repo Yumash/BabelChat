@@ -34,7 +34,6 @@ is also in `/babel config`. Use `/babel off` while using the overlay and
 | `/babel config` | settings panel |
 | `/babel on` / `off` | glossary on or off |
 | `/babel test [text]` | try the glossary on a sample or your own text |
-| `/babel companion` | companion buffer status |
 
 ## Credits
 

@@ -7,11 +7,6 @@
 local ADDON_NAME, addonTable = ...
 local L = addonTable.L
 
--- The two states every status line reports, coloured once here rather than
--- spelled out in English at each call site.
-local ON = "|cFF40FF40" .. L["CMD_ON"] .. "|r"
-local OFF = "|cFFFF4040" .. L["CMD_OFF"] .. "|r"
-
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cff9482c9BabelChat|r: " .. msg)
 end
@@ -42,22 +37,6 @@ SlashCmdList["BABELCHAT"] = function(msg)
     elseif command == "test" or command:sub(1, 5) == "test " then
         addonTable.RunTest(strtrim(msg):sub(6))
 
-    elseif command == "companion" or command == "buf" then
-        local count, seq, limit, flushing = addonTable.GetBufferStatus()
-        Print(L["CMD_BUFFER"])
-        Print("  " .. L["CMD_MESSAGES"] .. ": " .. count .. "/" .. limit)
-        Print("  " .. L["CMD_SEQ"] .. ": " .. seq)
-        Print("  " .. L["CMD_FLUSH"] .. ": " .. (flushing and ON or OFF))
-        Print("  " .. L["CMD_POLL"] .. ": " .. (addonTable.IsPollActive() and ON or OFF))
-
-    elseif command == "poll on" then
-        addonTable.StartPollTimer()
-        Print("|cFF40FF40" .. L["CMD_POLL_ON"] .. "|r")
-
-    elseif command == "poll off" then
-        addonTable.StopPollTimer()
-        Print("|cFFFF4040" .. L["CMD_POLL_OFF"] .. "|r")
-
     elseif command == "log on" then
         if not LoggingChat() then LoggingChat(true) end
         addonTable.StartLogFlush(db.companion.flushInterval)
@@ -73,7 +52,6 @@ SlashCmdList["BABELCHAT"] = function(msg)
         Print("|cffffff00/babel config|r - " .. L["HELP_CONFIG_MSG"])
         Print("|cffffff00/babel on|off|r - " .. L["HELP_ONOFF_MSG"])
         Print("|cffffff00/babel test|r - " .. L["HELP_TEST_MSG"])
-        Print("|cffffff00/babel poll on|off|r - " .. L["HELP_POLL_MSG"])
         Print("|cffffff00/babel log on|off|r - " .. L["HELP_LOG_MSG"])
     end
 end

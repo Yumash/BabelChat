@@ -90,39 +90,10 @@ The delay is the provider round-trip — your text travels to their servers, get
 
 ## How It Works
 
-```
-┌──────────────────────────────────────────────────────────┐
-│  World of Warcraft                                       │
-│                                                          │
-│  BabelChat addon                                         │
-│  ├── Hooks CHAT_MSG_* events via standard WoW API        │
-│  ├── Ring buffer (50 messages, flushed every 250ms)      │
-│  └── Writes to BabelChatDB.wctbuf (Lua SavedVariable)    │
-└──────────┬───────────────────────────────────────────────┘
-           │  Memory read (every 250ms), through a pointer the addon
-           │  parks for it — no searching, ~0.1% of one core
-           │  Windows: ReadProcessMemory / Linux: process_vm_readv
-           ▼
-┌──────────────────────────────────────────────────────────┐
-│  Companion App (Python + Rust)                           │
-│                                                          │
-│  Rust Scanner ──→ Parser ──→ Language Detector           │
-│       │                           │                      │
-│       │    Phrasebook (instant) ──┤                      │
-│       │    Cache (instant)  ──────┤                      │
-│       │    Provider API (0.5-2s) ─┤                      │
-│       │                           ▼                      │
-│       └──────────→ Smart Overlay (PyQt6 / GTK4)          │
-└──────────────────────────────────────────────────────────┘
-```
-
-### Why a companion app (not just an addon)?
-
-WoW's Lua sandbox **cannot make HTTP requests**. The addon can capture chat and show UI, but cannot call a translation API. The companion app bridges this gap by reading the addon's memory buffer from outside the game.
-
-BabelChat only **reads**: the game process is opened for reading, and nothing is ever written, injected, hooked or typed. That is a description of the program, not a permission from Blizzard — read [what it does to the game, and what we can't promise](#what-it-does-to-the-game-and-what-we-cant-promise) before you run the companion. The addon on its own is an ordinary UI add-on and needs none of this.
-
-> **Why not just read WoWChatLog.txt?** We tried. WoW buffers the chat log file with a ~4KB write buffer and flushes unpredictably — delays range from 1 to 5+ minutes. Messages arrive in random-order bursts, not in real time. For a translator, that's useless. Our addon writes to a Lua string in memory, and the companion reads it every 250ms — giving us sub-second latency.
+The addon provides the in-game glossary. The Windows and Linux companion reads
+the selected chat area with OCR, then shows the original and translation in its
+overlay. Retail and Forever use the same capture code and addon files, with
+client-specific addon manifests.
 
 ## Upgrading from ChatTranslatorHelper
 
@@ -161,12 +132,6 @@ python -m app.main
 ```bash
 git clone https://github.com/Yumash/BabelChat.git
 cd BabelChat
-echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope
-
-# Build the Rust scanner (required for Linux)
-cargo build --release --manifest-path babelchat_scanner_linux/Cargo.toml
-cp babelchat_scanner_linux/target/release/libbabelchat_scanner.so app/
-
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -226,39 +191,11 @@ Adding a new term is simple. Edit the relevant `addon/BabelChat/Data/*.lua` file
 
 ## What it does to the game, and what we can't promise
 
-The **addon** is an ordinary user-interface add-on: Lua inside the game's sandbox, the standard `CHAT_MSG_*` events, the same add-on policy every chat addon lives under. Everything below is about the optional **companion app**.
-
-| The companion… | Exactly |
-| -------------- | ------- |
-| Opens the game process | For reading only — `PROCESS_VM_READ \| PROCESS_QUERY_INFORMATION`, never write access. The handle is kept between polls and closed when a read fails or the app exits |
-| Reads its memory | One Lua string, the addon's chat buffer, through a pointer the addon parks for it — four times a second. Once the pointer is found, nothing is searched for |
-| Writes to it | Never. No DLL injection, no hooks, no patched functions, no simulated input |
-| Draws the overlay | In its own window above the game. It does not attach to the game's renderer — unlike the Discord or Steam overlays, which inject into it |
-| Sends chat | Never. Your reply goes to the clipboard and you paste it yourself |
-
-None of that is permission. Blizzard's [End User License Agreement](https://www.blizzard.com/en-us/legal/fba4d00f-c7e4-4883-b8b9-1b4500a402ea/blizzard-end-user-license-agreement) prohibits "any unauthorized process or software that intercepts, collects, **reads**, or 'mines' information generated or stored by the Platform" — reading is named, and "read-only" is an engineering fact, not an exception in that clause. Its [Anti-Cheating Agreement](https://www.blizzard.com/en-us/legal/cd5930c0-2784-420c-a23d-1e0d6ff8599b/anti-cheating-agreement) says the anti-cheat checks "which processes have a handle to the Blizzard games 'process'", and that information from those processes "will be used to determine if it is a confirmed hacking, botting or cheating program". The companion holds such a handle for as long as it runs.
-
-Whether Blizzard ever makes that determination about this program, nobody outside Blizzard can say. We know of no account action over BabelChat, and that is all we know — it is not the same as being allowed. **Run the companion at your own risk.** If that is not a risk you want, the addon alone still glosses gaming terms in your chat and asks nothing of the game process.
-
-### Screen mode (OCR)
-
-There is a process-free real-time mode: the companion can read your chat **off the screen** instead of out of the game. You drag a box around the WoW chat window once; about once a second it captures that box and recognises the text in it.
-
-| In screen mode the companion… | Exactly |
-| ----------------------------- | ------- |
-| Opens the game process | Never. There is no handle, no `ReadProcessMemory`, no `process_vm_readv`. A test over the source asserts it, rather than this table promising it |
-| Looks at | The pixels of the box you chose, the way a screenshot or a streaming capture does. On most Wayland desktops the desktop asks you once to share a screen; the portal then hands over that whole screen's frames, and the companion keeps only the box, in memory |
-| Sends | No picture ever leaves your machine. Recognition runs locally; only the recognised chat text goes to the translation provider, exactly as before |
-| Needs the addon | No. It reads whatever your chat window shows |
-| Writes to the game or sends input | Never. Your reply still goes to the clipboard |
-
-That is a different kind of thing from reading the game's memory — screen output, not process memory — and **that is all it is**. It is not Blizzard's permission, and nobody outside Blizzard can say how they would regard it. It is the default for new installs, and reading game memory stays available as an explicit choice.
-
-It is not filtered by channel: it translates whatever your chat window shows, so choose what is visible in WoW's own chat settings. (The channel switches in Settings are for the memory source and are greyed out in screen mode.)
-
-What it costs you: it is only as good as the text on screen. Turn off chat fading in WoW so lines stay visible, keep the box clear of the BabelChat overlay, and expect the occasional misread word; text in a script other than the one your language is written in is read badly. Memory reading is exact; this is not. It also needs one thing installed on Wayland desktops that are not wlroots-based: GStreamer's PipeWire plugin (`gst-plugin-pipewire` on Arch, `gstreamer1.0-pipewire` on Debian/Ubuntu).
-
-When neither source is available the companion falls back to `WoWChatLog.txt`, and messages then arrive minutes late, in bursts: WoW buffers that file and nothing on our side can hurry it. It is a fallback, not a mode to choose. A second process-free transport, where the addon draws its buffer as pixels, is still planned — [#17](https://github.com/Yumash/BabelChat/issues/17).
+The companion reads pixels from the selected chat area and draws its own overlay.
+Choose which channels are visible in WoW and keep the overlay clear of the
+capture area. On Wayland, the desktop may prompt you to share a screen. When
+OCR is unavailable, the companion can read `WoWChatLog.txt` if chat logging is
+enabled. WoW may write that file with a delay.
 
 ## Privacy — what leaves your machine
 
@@ -285,7 +222,6 @@ WoW, so an addon-only setup has no egress at all.
 
 ## Limitations
 
-- **Reads the game's memory** — no elevation needed on Windows (the scanner asks only for read access to a process you already own); on Linux this needs `ptrace_scope=0`
 - **Linux compositor** — the overlay sits above a fullscreen game only where layer-shell exists. On X11 it falls back to an always-on-top window; on GNOME Wayland neither is available and the app runs in a plain window, which it says on first start
 - **Free-tier limits** — every provider has one (see the table above). When one runs out the chain moves to the next
 - **Outgoing messages** — copy → paste in WoW chat yourself. The app never sends chat
@@ -295,8 +231,7 @@ WoW, so an addon-only setup has no egress at all.
 | Component          | Technology                                                                 |
 | ------------------ | -------------------------------------------------------------------------- |
 | App                | Python 3.12, PyQt6 (Windows) / GTK4 + layer-shell (Linux)                  |
-| Memory Reader      | Rust cdylib; reads through a pointer the addon parks, not by searching     |
-| Rust Scanner       | Anchor + pulse; a full sweep only as a fallback; idle-priority threads     |
+| OCR                | RapidOCR and screen capture on Windows and Linux |
 | Language Detection | lingua-py (offline)                                                        |
 | Translation        | GigaChat, MyMemory, DeepL, Microsoft — tried in that order                 |
 | Cache              | SQLite + LRU                                                               |
@@ -312,10 +247,6 @@ python -m app.main_gtk    # Run (Linux)
 pytest                    # Test
 ruff check .              # Lint
 
-# Linux: build Rust scanner before running
-cargo build --release --manifest-path babelchat_scanner_linux/Cargo.toml
-cp babelchat_scanner_linux/target/release/libbabelchat_scanner.so app/
-
 # Build binaries
 pyinstaller build.spec          # Windows .exe
 pyinstaller build-linux.spec    # Linux binary
@@ -328,12 +259,12 @@ This project is a collaboration between three authors:
 | Component                                                                | Author              | Support                                                 |
 | ------------------------------------------------------------------------ | ------------------- | ------------------------------------------------------- |
 | **Glossary origins** — 314 of the 438 terms, and the idea of glossing chat in-game | **Pirson**          | [Buy Me a Coffee](https://buymeacoffee.com/franciscorb) |
-| **Companion App** — overlay, translation providers, memory reader, streaming | **Andrey Yumashev** | [Donate](https://yumatech.ru/donate/)               |
+| **Companion App** — overlay, translation providers, OCR, streaming | **Andrey Yumashev** | [Donate](https://yumatech.ru/donate/)               |
 
 ## Documentation
 
 - **[User Guide](https://github.com/Yumash/BabelChat/blob/main/docs/user/README.md)** — quick start, configuration, FAQ
-- **[Technical Docs](https://github.com/Yumash/BabelChat/blob/main/docs/tech/README.md)** — architecture, memory reader, pipeline, addon internals
+- **[Technical Docs](https://github.com/Yumash/BabelChat/blob/main/docs/tech/README.md)** — architecture, OCR, pipeline, addon internals
 
 ## Acknowledgements
 
@@ -341,7 +272,7 @@ This project is a collaboration between three authors:
 
 ## Authors
 
-- **Andrey Yumashev** — [@Yumash](https://github.com/Yumash) — companion app, overlay, memory reader
+- **Andrey Yumashev** — [@Yumash](https://github.com/Yumash) — companion app, overlay, OCR
 - **Pirson** — [CurseForge](https://www.curseforge.com/wow/addons/wow-translator) — WoW dictionary engine and data
 - **AhegaoZKun** — [@AhegaoZKun](https://github.com/AhegaoZKun) — Linux/Wayland support, Rust memory scanners, Microsoft Translator backend
 - **Claude** (Anthropic) — AI co-author

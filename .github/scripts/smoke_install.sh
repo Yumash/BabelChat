@@ -78,9 +78,11 @@ while IFS= read -r so; do check_ldd "$so"; done < <(find /opt/babelchat \( -name
 echo "no unresolved libraries"
 
 echo
-echo "== the memory scanner is present =="
-find /opt/babelchat -name 'libbabelchat_scanner.so' -print -quit | grep -q . \
-  || { echo "ERROR: libbabelchat_scanner.so not shipped"; exit 1; }
+echo "== no retired memory scanner in the package =="
+if find /opt/babelchat -iname '*babelchat_scanner*' -print -quit | grep -q .; then
+    echo "ERROR: retired memory scanner found in the payload" >&2
+    exit 1
+fi
 
 echo
 echo "== the bundled GTK stack is complete =="

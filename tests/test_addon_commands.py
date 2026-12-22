@@ -120,7 +120,7 @@ def test_the_self_test_reports_a_translation(addon):
 
 @pytest.mark.parametrize(
     "argument",
-    ["", "help", "test", "on", "off", "companion", "buf", "poll on", "poll off", "log on", "log off", "nonsense"],
+    ["", "help", "test", "on", "off", "log on", "log off", "nonsense"],
 )
 def test_every_slash_command_runs_without_raising(addon, argument):
     """Each of these reaches for the locale table, the saved variables or both.
@@ -278,7 +278,7 @@ def test_the_welcome_popup_states_no_term_count(locale):
     assert counted == [], f"{locale}: these state a term count: {counted}"
 
 
-@pytest.mark.parametrize("argument", ["", "companion", "poll on", "log on", "config"])
+@pytest.mark.parametrize("argument", ["", "log on", "config"])
 def test_the_slash_commands_answer_in_the_players_language(addon, argument):
     """Half the /babel output was English literals while the other half went
     through the table, so a Russian player got a half-Russian help screen. The

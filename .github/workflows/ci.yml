@@ -19,33 +19,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      # The scanner is a build artifact and deliberately not tracked, so a
-      # checkout does not have one — and the test that says "the Windows build
-      # ships this library" failed on every run for want of a file nothing here
-      # produced. Building it also makes this the only thing that would notice
-      # the crate stopped compiling.
-      - name: Cache the Rust build
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            babelchat_scanner_win/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('babelchat_scanner_win/Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-
-
-      - name: Build the native scanner
-        # -D warnings, because a warning nobody is shown is a warning nobody
-        # fixes: the unused-import one this step first produced had been sitting
-        # in the crate for as long as nothing built it.
-        env:
-          RUSTFLAGS: "-D warnings"
-        run: |
-          cargo build --release --manifest-path babelchat_scanner_win/Cargo.toml
-          $built = "babelchat_scanner_win/target/release/babelchat_scanner_win.dll"
-          if (-not (Test-Path $built)) { throw "cargo reported success but produced no $built" }
-          Copy-Item $built -Destination app/
-
       - name: Lint
         run: ruff check app/ tests/ .github/scripts/
 

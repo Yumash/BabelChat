@@ -9,7 +9,7 @@ translation is added when the provider responds.
 ## Stages
 
 ```
-Message from memory reader
+Message from OCR or chat log
     │
     ▼
 1. Parse (regex, channel detection)
@@ -73,7 +73,7 @@ Message from memory reader
 
 ## Thread Safety
 
-`_on_new_line` is called from the memory reader thread. Critical shared state:
+`_on_new_line` is called from the capture or chat-log thread. Critical shared state:
 
 - `_recent_messages` — protected by `self._lock` (threading.Lock)
 - `_config` — snapshot at method start (`cfg = self._config`)

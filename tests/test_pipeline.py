@@ -54,7 +54,6 @@ def pipeline_config(tmp_path):
         own_language=Language.RUSSIAN,
         own_character="MyChar-MyServer",
         db_path=str(tmp_path / "test_cache.db"),
-        use_memory_reader=False,
     )
 
 

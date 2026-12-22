@@ -17,7 +17,6 @@ onnxruntime>=1.18
 # pytesseract>=0.3.10
 
 # Windows only (the opt-in memory source)
-pymem>=1.14.0; sys_platform == "win32"
 
 # Linux only (global hotkeys — optional, gracefully skipped if absent)
 pynput>=1.7.0; sys_platform != "win32"

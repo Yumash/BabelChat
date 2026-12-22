@@ -22,7 +22,7 @@ _ocr_models = [(_p, "ocr_models") for _p in _glob.glob("ocr_models/*_PP-OCR*_rec
 a = Analysis(
     ["app/main.py"],
     pathex=["."],
-    binaries=[('app/babelchat_scanner_win.dll', '.'), *_ocr_binaries],
+    binaries=_ocr_binaries,
     datas=[
         *_ocr_datas,
         *_ocr_models,
@@ -60,11 +60,6 @@ a = Analysis(
         "app.hotkeys",
         "app.hotkeys_windows",
         "app.text_utils",
-        "app.memory_reader",
-        "app.memory_reader_windows",
-        "pymem",
-        "pymem.process",
-        "pymem.exception",
         "app.i18n",
         "app.phrasebook",
         "app.slang",
@@ -89,7 +84,6 @@ a = Analysis(
         "matplotlib",
         "scipy",
         "pynput",
-        "app.memory_reader_linux",
         "app.hotkeys_linux",
     ],
     noarchive=False,
@@ -115,11 +109,5 @@ exe = EXE(
     argv_emulation=False,
     icon="assets/icon.ico",
     onefile=True,
-    # Reading another process owned by the same user needs PROCESS_VM_READ and
-    # PROCESS_QUERY_INFORMATION, which Windows grants from the target's own
-    # DACL. The scanner asks for exactly those. Elevation was only ever needed
-    # by the pymem fallback's PROCESS_ALL_ACCESS open, which no longer happens —
-    # and standing administrator rights turned an ordinary DLL-planting bug into
-    # a privilege escalation.
     uac_admin=False,
 )

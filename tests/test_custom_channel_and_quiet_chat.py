@@ -18,10 +18,6 @@ that same buffer.
 
 from __future__ import annotations
 
-import sys
-
-import pytest
-
 from app.config import AppConfig, _migrate_split_channels, enabled_channels
 
 # ── a channel you joined on purpose ──────────────────────────────────────────
@@ -73,81 +69,6 @@ def test_the_enabled_set_actually_contains_it():
     assert Channel.TRADE not in enabled_channels(AppConfig(wow_path=""))
 
 
-# ── and a quiet chat is not a broken addon ───────────────────────────────────
-
-pytestmark_windows = pytest.mark.skipif(sys.platform != "win32", reason="the Windows memory reader")
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="the Windows memory reader")
-def test_a_lull_after_a_message_is_not_reported_as_a_missing_addon(monkeypatch):
-    """This fired on the very first real run, against a working addon that had
-    already handed over the player's name."""
-    pytest.importorskip("pymem", reason="the Windows memory reader")
-    import app.memory_reader_windows as module
-
-    reader = module.WoWAddonBufReader(lambda *_a, **_k: None)
-    clock = {"now": 1000.0}
-    monkeypatch.setattr(module.time, "monotonic", lambda: clock["now"])
-    monkeypatch.setattr(module, "_rust_lib", None)
-    monkeypatch.setattr(module, "_pymem_find_buffer", lambda *_a: "1|RAW|SAY|Player|hello")
-
-    reader._pid = 4321
-    reader._poll()  # the buffer is there and delivers
-
-    monkeypatch.setattr(module, "_pymem_find_buffer", lambda *_a: None)
-    for _ in range(10):
-        clock["now"] += module._SILENCE_BEFORE_COMPLAINT
-        reader._poll()
-
-    assert reader.problem == "", "ten minutes of quiet chat were called a broken addon"
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="the Windows memory reader")
-def test_a_buffer_that_was_never_there_is_still_reported(monkeypatch):
-    """The complaint has to survive the fix — silencing it altogether would be
-    the easy way to make the false alarm go away, and would take the true one
-    with it."""
-    pytest.importorskip("pymem", reason="the Windows memory reader")
-    import app.memory_reader_windows as module
-
-    reader = module.WoWAddonBufReader(lambda *_a, **_k: None)
-    clock = {"now": 1000.0}
-    monkeypatch.setattr(module.time, "monotonic", lambda: clock["now"])
-    monkeypatch.setattr(module, "_rust_lib", None)
-    monkeypatch.setattr(module, "_pymem_find_buffer", lambda *_a: None)
-
-    reader._pid = 4321
-    reader._poll()
-    clock["now"] += module._SILENCE_BEFORE_COMPLAINT + 1
-    reader._poll()
-
-    assert reader.problem == module.NO_BUFFER
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="the Windows memory reader")
-def test_reattaching_forgets_that_the_buffer_was_ever_seen(monkeypatch):
-    """WoW restarted without the addon is a new process and a new question. A
-    reader that remembered the old answer would never complain again."""
-    pytest.importorskip("pymem", reason="the Windows memory reader")
-    import app.memory_reader_windows as module
-
-    reader = module.WoWAddonBufReader(lambda *_a, **_k: None)
-    monkeypatch.setattr(module, "_rust_lib", None)
-    monkeypatch.setattr(module, "_pymem_find_buffer", lambda *_a: "1|RAW|SAY|Player|hello")
-    reader._pid = 4321
-    reader._poll()
-    assert reader._buffer_ever_seen is True
-
-    monkeypatch.setattr(module, "_find_wow_pid", lambda: 9999)
-    monkeypatch.setattr(module, "describe_access", lambda _pid: "")
-    reader._attach()
-
-    assert reader._buffer_ever_seen is False
-
-
-# ── a channel that is off says so where it can be seen ───────────────────────
-
-
 def test_ocr_mode_does_not_drop_a_channel_the_toggles_leave_off(caplog, monkeypatch, tmp_path):
     """Hard OCR-only (decision #21): the screen shows what the game chat shows,
     so channel toggles must not silently drop a line or warn that they did.
@@ -167,7 +88,6 @@ def test_ocr_mode_does_not_drop_a_channel_the_toggles_leave_off(caplog, monkeypa
         chatlog_path=tmp_path / "WoWChatLog.txt",
         db_path=str(tmp_path / "cache.db"),
         enabled_channels={Channel.SAY},
-        use_memory_reader=False,
         capture_source="ocr",
         translation_enabled=False,
     )
@@ -199,7 +119,6 @@ def test_an_enabled_channel_produces_no_such_notice(caplog, monkeypatch, tmp_pat
             chatlog_path=tmp_path / "WoWChatLog.txt",
             db_path=str(tmp_path / "cache.db"),
             enabled_channels={Channel.SAY},
-            use_memory_reader=False,
         ),
         lambda _m: None,
     )

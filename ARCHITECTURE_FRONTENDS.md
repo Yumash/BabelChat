@@ -4,7 +4,7 @@ BabelChat has **two** UI frontends sharing one engine. This is deliberate.
 
 ## Why two frontends
 
-The engine (memory scanner, parser, detector, cache, phrasebook, translation
+The engine (OCR capture, parser, detector, cache, phrasebook, translation
 providers, pipeline) is UI-agnostic and shared by both. Only the UI differs:
 
 - **Linux → GTK4** (`main_gtk.py`, `overlay_gtk.py`, `settings_gtk.py`,
@@ -19,7 +19,7 @@ providers, pipeline) is UI-agnostic and shared by both. Only the UI differs:
   Windows has no layer-shell concept; the PyQt always-on-top overlay works fine
   there.
 
-`hotkeys.py` and `memory_reader.py` are platform dispatchers: each picks the
+`hotkeys.py` dispatches to the
 Windows or Linux implementation from `sys.platform`, so callers import one name.
 
 ## The Linux overlay has three modes, not two
@@ -59,8 +59,7 @@ What was actually removed/deprecated on Linux:
 
 `config`, `parser`, `pipeline`, `dedup`, `detector`, `cache`, `phrasebook`,
 `glossary`, `glossary_data`, `slang`, `text_utils`, `languages`, `watcher`,
-`i18n`, `debug_log`, `addon_protocol`, `native_scanner`,
-`memory_reader` (+ `_linux` / `_windows`), `translator` and the
+`i18n`, `debug_log`, `addon_protocol`, `ocr_reader`, `translator` and the
 `app/translators/` package.
 
 ## Not shared, and easy to mistake for shared

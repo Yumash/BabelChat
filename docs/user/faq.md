@@ -3,17 +3,15 @@
 ## General
 
 ### Does BabelChat need Administrator privileges?
-No. `ReadProcessMemory` against a process owned by the same user works without
-them, and BabelChat used to ask for them anyway. It no longer does: standing
-elevation turns an ordinary library-planting bug into a full compromise, so the
-build dropped the request. If you have a shortcut set to "run as administrator"
-from an older version, clear it.
+
+Screen capture works with a normal user account.
 
 ### Is this safe? Will I get banned?
-Nobody outside Blizzard can answer that, and we won't pretend to. The companion opens the game process for reading only and never writes, injects or automates — but Blizzard's EULA names *reading* the game's data as prohibited without authorization, and its Anti-Cheating Agreement says processes holding a handle to the game are inspected. We know of no account action over BabelChat; that is not the same as permission. The README section [What it does to the game, and what we can't promise](../../README.md#what-it-does-to-the-game-and-what-we-cant-promise) quotes the clauses. The addon on its own is an ordinary UI add-on and carries none of this — if the risk isn't for you, use it without the companion.
+Only Blizzard can answer questions about its policies. This version captures the selected screen area with OCR and shows results in the companion overlay.
 
 ### Why not just read the chat log file?
-We tried. WoW buffers `WoWChatLog.txt` with a ~4KB write buffer and flushes unpredictably — delays range from 1 to 5+ minutes, messages arrive in random-order bursts. For a real-time translator, that's useless. Our addon writes to a Lua string in memory, and the companion reads it every 250ms — sub-second latency. This approach is unique: WeakAuras Companion reads SavedVariables from disk (needs `/reload`), WarcraftLogs tails the combat log (not available for chat).
+
+The companion uses OCR for live chat. It can read `WoWChatLog.txt` as a fallback if chat logging is enabled. WoW can take several minutes to write messages to that file.
 
 ### Why does translation take 0.5-2 seconds?
 The original message appears **instantly**. The delay is the round trip to
@@ -43,12 +41,9 @@ the message being dropped.
 ## Overlay Issues
 
 ### The overlay is empty / no messages appear
-1. Check that BabelChat addon is enabled in WoW (character select → AddOns)
-2. Type `/babel` in WoW chat — you should see a help message
-3. Check that the companion app shows "WoW: Connected" in the overlay title bar
-4. If WoW itself is running as administrator, run BabelChat the same way —
-   a normal-privilege process cannot read an elevated one. Neither needs
-   elevation on its own.
+1. Confirm that screen capture is enabled and the chosen area contains WoW chat.
+2. Move the overlay outside the capture area and send or wait for a fresh line.
+3. If prompted on Wayland, allow the desktop to share the screen.
 
 ### The overlay covers important parts of my screen
 - **Drag** the title bar to move it
@@ -83,10 +78,8 @@ words — tick "always show the gloss" in `/babel config` if you want both.
 ## Connection Issues
 
 ### "WoW: Searching..." in the overlay
-The reader is looking for the anchor the addon parks in memory for it. That takes a second or two on the first connection and after a `/reload`; from then on it follows a pointer and finds the buffer without searching. If it persists:
-1. Make sure BabelChat addon is installed and enabled
-2. Try `/babel companion` in WoW chat to verify the buffer is active
-3. Restart BabelChat.exe
+
+The companion is waiting for its first readable OCR frame. Check the selected chat region, keep the overlay outside it, and confirm any desktop screen-sharing prompt.
 
 ### Chat stops being translated inside a Mythic+ key
 

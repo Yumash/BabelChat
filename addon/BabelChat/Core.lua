@@ -1,6 +1,4 @@
--- Core.lua — BabelChat v2.2.2
--- Thin init: wires DictEngine + CompanionBuffer + ChatFilter + slash commands.
--- Dictionary translation inline in chat + memory buffer for companion overlay.
+-- BabelChat addon initialization and chat glossary.
 
 local ADDON_NAME, addonTable = ...
 local L = addonTable.L
@@ -44,13 +42,10 @@ local DEFAULTS = {
             channels = {}
         }
     },
-    -- Companion app settings (disabled by default — addon works standalone)
+    -- Optional WoW chat logging for the companion's file fallback.
     companion = {
-        enabled = false,
         autoLog = false,
-        verbose = false,
         flushInterval = 5,
-        pollFallback = false,
     },
     -- First run flag
     firstRun = true,
@@ -138,20 +133,8 @@ local function AutoDetectLocale()
     db.dict.targetLocale = clientLocale or "enUS"
 end
 
--- A chat argument that is safe to treat as text.
---
--- Under chat messaging lockdown these arrive as secret values: they report as
--- strings and raise on string.len. The type check comes first because
--- string.len(42) succeeds — numbers coerce — so a length probe alone waves a
--- number through to a caller that then indexes it as a string.
-local function IsUsableString(value)
-    local ok, kind = pcall(type, value)
-    if not ok or kind ~= "string" then return false end
-    return (pcall(string.len, value))
-end
-
 -- ==========================================
--- CHAT EVENT FILTER (dual-path)
+-- CHAT GLOSSARY FILTER
 -- ==========================================
 local CHAT_EVENTS = {
     "CHAT_MSG_SAY", "CHAT_MSG_YELL",
@@ -169,55 +152,6 @@ local function ChatFilter(self, event, text, author, ...)
     local db = BabelChatDB
     if not db then return end
 
-    -- Strip CHAT_MSG_ prefix for compact event name
-    local shortEvent = event:gsub("^CHAT_MSG_", "")
-
-    -- For public channels, send the channel's TYPE id alongside its name.
-    --
-    -- CHAT_MSG_CHANNEL is (text, author, lang, channelString, author2, flags,
-    -- zoneChannelID, channelIndex, channelBaseName, ...). `...` starts at arg3,
-    -- so channelString is select(2, ...) and zoneChannelID is select(5, ...).
-    --
-    -- The name alone was the bug: the companion matched it against English
-    -- words, so on a Russian client "Торговля" matched nothing and every public
-    -- channel — Trade included — was filed as General. zoneChannelID is the
-    -- same number on every locale, and it is 0 for a player-made channel, which
-    -- is exactly the distinction that was missing.
-    --
-    -- Encoded as "CHANNEL:<id>:<name>". An older addon sends "CHANNEL:<name>",
-    -- which the companion still understands.
-    if event == "CHAT_MSG_CHANNEL" then
-        local channelString = select(2, ...)
-        local zoneChannelID = select(5, ...)
-        -- Both are chat event arguments, so under chat messaging lockdown they
-        -- are secret values, and every test below — truthiness, comparison,
-        -- gsub — is an operation a secret rejects. Probe before touching them.
-        --
-        -- The type check is not redundant with the length probe: string.len(42)
-        -- SUCCEEDS in Lua 5.1, because numbers coerce. A length probe alone
-        -- waves a number through and the gsub below then raises on it, which
-        -- would take the chat filter down for the rest of the session.
-        if IsUsableString(channelString) then
-            -- Strip a leading "N. " channel-number prefix if present.
-            local name = channelString:gsub("^%d+%.%s*", "")
-            if name ~= "" then
-                -- Zero means "a player made this channel" and the companion
-                -- treats it as such, so it must never stand in for "we could
-                -- not read the id". When the id is unreadable, send the older
-                -- two-part form and let the companion fall back to the name.
-                local channelType
-                if IsUsableString(zoneChannelID) or type(zoneChannelID) == "number" then
-                    channelType = tonumber(zoneChannelID)
-                end
-                if channelType then
-                    shortEvent = "CHANNEL:" .. channelType .. ":" .. name
-                else
-                    shortEvent = "CHANNEL:" .. name
-                end
-            end
-        end
-    end
-
     -- Dictionary translation (if enabled and channel not filtered)
     local translated, wasChanged
     local dictChannelEnabled = not db.dict.settings.channels or db.dict.settings.channels[event] ~= false
@@ -227,18 +161,6 @@ local function ChatFilter(self, event, text, author, ...)
         if ok then
             translated, wasChanged = t, c
         end
-    end
-
-    -- Buffer for companion app — ALL channels, regardless of dict filter.
-    -- Wrapped in pcall for the same reason TranslateChat is: this runs inside a
-    -- chat event filter, and an error escaping here does not just lose one
-    -- message — it breaks the filter for every chat line that follows, for the
-    -- whole encounter. BufferAddEntry probes its own arguments, so this is the
-    -- second layer, not the first.
-    if wasChanged then
-        pcall(addonTable.BufferAddEntry, text, "DICT", shortEvent, author)
-    else
-        pcall(addonTable.BufferAddEntry, text, "RAW", shortEvent, author)
     end
 
     -- Return modified text for inline chat display
@@ -290,6 +212,14 @@ function addonTable.InitialiseSavedVariables()
         end
         db.dict.mode = "manual"
     end
+    -- Clear retired transport settings and serialized chat from previous installs.
+    db.companion.enabled = nil
+    db.companion.verbose = nil
+    db.companion.pollFallback = nil
+    db.wctbuf = nil
+    db.wctAnchor = nil
+    db.wctSeq = nil
+    db.wctFlush = nil
 
     -- Initialize default channel states
     for _, e in ipairs(CHAT_EVENTS) do
@@ -302,16 +232,10 @@ function addonTable.InitialiseSavedVariables()
     return db
 end
 
--- Exported so a test can call it: the token it builds for a public channel
--- is what the companion classifies on, and getting it wrong files a real
--- Trade channel as a private one.
 addonTable.ChatFilter = ChatFilter
 
 initFrame:SetScript("OnEvent", function(self, event)
     local db = addonTable.InitialiseSavedVariables()
-
-    -- Pre-allocate companion keys (pointer stability)
-    addonTable.PreallocateCompanionKeys()
 
     -- Initialize LibBabble
     addonTable.InitLibBabble()
@@ -327,20 +251,10 @@ initFrame:SetScript("OnEvent", function(self, event)
     -- The filter marks known terms with a link of ours; this answers the link
     addonTable.InstallGlossTooltip()
 
-    -- Start companion buffer flush
-    if db.companion.enabled then
-        addonTable.StartBufferFlush()
-    end
-
     -- Start chat log flush if auto-logging enabled
     if db.companion.autoLog then
         if not LoggingChat() then LoggingChat(true) end
         addonTable.StartLogFlush(db.companion.flushInterval)
-    end
-
-    -- Start poll fallback if explicitly enabled
-    if db.companion.pollFallback then
-        addonTable.StartPollTimer()
     end
 
     -- Create config UI

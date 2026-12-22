@@ -6,7 +6,7 @@
 ## Notes-esES: |cFF33CCFFTraducción de chat en tiempo real — diccionario integrado + overlay con app acompañante.|r
 ## Notes-esMX: |cFF33CCFFTraducción de chat en tiempo real — diccionario integrado + overlay con app acompañante.|r
 ## Author: Andrey Yumashev, Pirson
-## Version: 3.5.0-alpha.3
+## Version: 3.5.0-alpha.4
 ## X-License: MIT
 ## X-Website: https://github.com/Yumash/BabelChat
 
@@ -63,7 +63,7 @@ Data\Endgame.lua
 # Engine
 DictEngine.lua
 GlossTooltip.lua
-CompanionBuffer.lua
+ChatLog.lua
 Config.lua
 Core.lua
 Commands.lua

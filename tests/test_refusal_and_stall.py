@@ -9,17 +9,11 @@ treated as a foreign language and sent to a translation service. Bulgarian and
 Ukrainian were already excused for a Russian-speaking user; Belarusian was not,
 for no reason anyone wrote down.
 
-And the stall behind "it works for a minute and then stops". The native scanner
-caches the address it found the buffer at and reads from it on every poll. When
-Lua's garbage collector moves the buffer, the bytes left behind still parse —
-same markers, same last sequence — so the fast path reads that ghost forever
-and never rescans. Nothing arrives again until the app is restarted.
 """
 
 from __future__ import annotations
 
 import pathlib
-import re
 
 import pytest
 
@@ -126,76 +120,6 @@ def test_an_actually_foreign_language_is_still_translated():
     assert ChatLanguageDetector(Language.RUSSIAN).detect("hello everyone lfm dps") == Language.ENGLISH
 
 
-# ── the cached address has to expire ─────────────────────────────────────────
-
-SCANNER = pathlib.Path(__file__).resolve().parent.parent / "babelchat_scanner_win" / "src"
-
-
-def scanner_source() -> str:
-    """The whole crate, not one file of it.
-
-    The scanner outgrew a single module and was split along its seams — the
-    process it reads, the markers it reads for, the search, and the table slot.
-    A check that read only lib.rs would quietly stop covering four fifths of
-    what it is about."""
-    return chr(10).join(path.read_text(encoding="utf-8") for path in sorted(SCANNER.glob("*.rs")))
-
-
-def test_the_scanner_source_is_where_it_is_expected():
-    """Every check below reads this file; if the path were wrong they would all
-    pass on an empty string."""
-    source = scanner_source()
-
-    assert "find_and_read_buffer" in source
-    assert len(source.splitlines()) > 200
-
-
-def test_a_quiet_cached_address_is_not_trusted_for_ever():
-    """`FastRead::NoNew` returned 0 unconditionally, and a ghost buffer reads
-    exactly like an idle one. That is the stall."""
-    source = scanner_source()
-
-    assert "CACHE_MAX_QUIET_MS" in source, "nothing bounds how long a silent cache is believed"
-    assert "last_fresh_ms" in source, "the cache does not record when it last produced anything"
-
-    quiet = re.search(r"const CACHE_MAX_QUIET_MS: u64 = ([0-9_]+);", source)
-    assert quiet, "the limit is not a named constant"
-    milliseconds = int(quiet.group(1).replace("_", ""))
-    assert 3_000 <= milliseconds <= 30_000, f"{milliseconds}ms is not a sane limit"
-
-
-def test_the_idle_fast_path_still_exists():
-    """Rescanning on every idle poll is what the cache was introduced to stop,
-    and undoing that would trade a stall for a pegged CPU."""
-    source = scanner_source()
-
-    assert "SCAN_MIN_GAP_MS" in source
-    assert "if now_ms().saturating_sub(c.last_fresh_ms) < CACHE_MAX_QUIET_MS {" in source, (
-        "the quiet path no longer returns early, so every idle poll scans"
-    )
-
-
-def test_a_fresh_read_resets_the_clock():
-    """Without this the cache expires on a fixed schedule however busy the chat
-    is, and a full scan lands in the middle of a raid."""
-    source = scanner_source()
-
-    assert "c.last_fresh_ms = now_ms();" in source
-
-
-# ── and the Python side can climb back down ──────────────────────────────────
-
-
-# NOTE: the "have I run ahead of the buffer?" probe that used to be tested here
-# is gone. It asked the scanner with a filter of zero, and at zero any parseable
-# bytes at the cached address look fresh — so the question renewed the very
-# cache it existed to catch, and held a dead address for two minutes at a time.
-# What replaced it is the buffer's pulse; see tests/test_buffer_pulse.py.
-
-
-# ── the colour escape The War Within added ───────────────────────────────────
-
-
 def test_the_new_colour_escape_is_stripped():
     """`|cnIQ4:` — colour by NAME rather than by hex — is what a keystone link
     carries now. Only the eight-hex-digit form was stripped, so the overlay
@@ -224,28 +148,6 @@ def test_a_bare_pipe_in_ordinary_text_is_left_alone():
     from app.parser import _RE_COLOR_CODES
 
     assert _RE_COLOR_CODES.sub("", "a | b |cn| c") == "a | b |cn| c"
-
-
-# ── what replaced the probe ──────────────────────────────────────────────────
-
-
-def test_a_negative_sequence_still_forces_a_scan():
-    """Kept from the first attempt at this, because it is the only way to make
-    the scanner distrust its cache from outside — and a diagnostic that cannot
-    do that is not much of one."""
-    source = scanner_source()
-
-    assert "let forced = min_seq < 0;" in source
-    assert "if !forced {" in source, "a forced call still goes through the fast path"
-
-
-def test_a_forced_scan_is_not_refused_by_the_rate_limiter():
-    source = scanner_source()
-
-    assert "if !forced && now.saturating_sub(last) < SCAN_MIN_GAP_MS {" in source
-
-
-# ── and the refusal has to survive the chain ─────────────────────────────────
 
 
 def chain_of(*backends):
@@ -342,7 +244,6 @@ def test_the_refusal_code_has_exactly_one_definition():
     """It was spelled out in two modules that both have to agree, which is the
     same shape as the addon-and-scanner anchor pair — two literals that must
     match are two literals that will eventually not."""
-    import pathlib
 
     from app.translators.base import FAILURE
 

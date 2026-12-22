@@ -146,29 +146,11 @@ def make_config(tmp_path):
             "target_lang": "RU",
             "own_language": Language.RUSSIAN,
             "db_path": str(tmp_path / "cache.db"),
-            "use_memory_reader": False,
         }
         base.update(overrides)
         return PipelineConfig(**base)
 
     return build
-
-
-def test_ocr_mode_builds_the_screen_source_and_not_the_memory_one(make_config) -> None:
-    pipeline = TranslationPipeline(make_config(capture_source="ocr", use_memory_reader=True), lambda _m: None)
-    assert pipeline._ocr_watcher is not None
-    assert pipeline._memory_watcher is None
-    assert pipeline.chat_source is pipeline._ocr_watcher
-
-
-def test_a_memory_config_still_builds_only_the_screen_source(make_config) -> None:
-    """Hard OCR-only: asking for memory must not construct MemoryChatWatcher."""
-    with patch("app.memory_reader.MemoryChatWatcher") as memory_cls:
-        pipeline = TranslationPipeline(make_config(capture_source="memory", use_memory_reader=True), lambda _m: None)
-    memory_cls.assert_not_called()
-    assert pipeline._ocr_watcher is not None
-    assert pipeline._memory_watcher is None
-    assert pipeline._config.capture_source == "ocr"
 
 
 def test_starting_in_ocr_mode_does_not_also_start_the_file_watcher(make_config) -> None:
@@ -276,18 +258,6 @@ def test_the_file_delivers_while_the_screen_source_has_nothing_to_read(make_conf
             assert shown[0].original.text == "from the file"
         finally:
             pipeline.stop()
-
-
-def test_asking_for_memory_never_constructs_the_memory_reader(make_config) -> None:
-    with patch("app.memory_reader.MemoryChatWatcher") as memory_cls:
-        pipeline = TranslationPipeline(make_config(capture_source="memory", use_memory_reader=True), lambda _m: None)
-        with patch.object(OcrChatWatcher, "start"):
-            pipeline.start()
-            pipeline.update_config(make_config(capture_source="memory", use_memory_reader=True))
-            pipeline.stop()
-    memory_cls.assert_not_called()
-    assert pipeline._memory_watcher is None
-    assert pipeline._ocr_watcher is not None
 
 
 def test_changing_the_region_reconfigures_the_running_watcher(make_config) -> None:
@@ -642,7 +612,6 @@ def _shown_pipeline(tmp_path, source: str):
         target_lang="RU",
         own_language=Language.ENGLISH,
         db_path=str(tmp_path / "cache.db"),
-        use_memory_reader=False,
         capture_source=source,
         translation_enabled=False,
     )

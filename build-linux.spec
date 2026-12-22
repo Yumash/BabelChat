@@ -96,7 +96,6 @@ a = Analysis(
     ["app/main_gtk.py"],
     pathex=["."],
     binaries=[
-        ("app/libbabelchat_scanner.so", "."),
         *_extra_binaries,
         *gi_binaries,
         *ocr_binaries,
@@ -130,8 +129,6 @@ a = Analysis(
         "app.pipeline",
         "app.config",
         "app.text_utils",
-        "app.memory_reader",
-        "app.memory_reader_linux",
         "app.i18n",
         "app.phrasebook",
         "app.glossary",
@@ -172,11 +169,7 @@ a = Analysis(
         "tkinter",
         "matplotlib",
         "scipy",
-        "pymem",
-        "pymem.process",
-        "pymem.exception",
         # Windows-only
-        "app.memory_reader_windows",
         "app.hotkeys_windows",
         # PyQt frontend is Windows-only; exclude it from the Linux GTK build.
         "PyQt6",

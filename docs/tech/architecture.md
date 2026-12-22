@@ -1,50 +1,14 @@
 # Architecture Overview
 
-## System Design
-
-BabelChat is a two-component system: a WoW addon (Lua) captures chat messages, and a companion app (Python) translates them.
-
-```
-WoW Process                          Companion App (Python, no elevation)
-┌─────────────────────┐              ┌──────────────────────────────┐
-│  BabelChat addon    │              │  Memory Reader               │
-│  ├── ChatFilter     │  pointer     │  ├── Anchor → slot → buffer  │
-│  ├── Ring buffer    │──from the──→ │  ├── Pulse: is this copy     │
-│  ├── DictEngine     │  addon's     │  │   still being written to? │
-│  │   + anchor+pulse │  table       │  └── Sweep, only as fallback │
-│  └── SavedVariable  │  (250ms)     │          │                   │
-│      BabelChatDB    │              │          ▼                   │
-└─────────────────────┘              │  Pipeline                    │
-                                     │  ├── Parse → Dedup → Filter  │
-                                     │  ├── Detect language          │
-                                     │  ├── Phrasebook (instant)     │
-                                     │  ├── Cache (SQLite + LRU)     │
-                                     │  ├── Provider chain (0.5-2s)  │
-                                     │  └── Streaming emit           │
-                                     │          │                   │
-                                     │          ▼                   │
-                                     │  Overlay (PyQt6 / GTK4)      │
-                                     │  ├── Channel colors           │
-                                     │  ├── Click-through            │
-                                     │  └── Progressive rendering    │
-                                     └──────────────────────────────┘
-```
-
 ## Data Flow
 
-1. WoW fires `CHAT_MSG_*` event → addon's `ChatFilter` intercepts
-2. Addon writes `SEQ|KIND|EVENT|author|text` to ring buffer (50 entries)
-3. Every 0.25s (`FLUSH_INTERVAL` in `CompanionBuffer.lua`, matched to the companion's poll rate), the addon flushes the buffer to `BabelChatDB.wctbuf` (Lua SavedVariable string)
-4. Companion reads the buffer every 250ms — through a pointer the addon parks
-   for it, not by searching. See [memory-reader.md](memory-reader.md): a Lua
-   string is reallocated somewhere new on every rebuild, so searching costs a
-   sweep of the heap per rebuild, which is 48% of one core, measured.
-5. Parser extracts messages, dedup filters duplicates (60s TTL — 3s for the
-   screen source, monotonic clock)
-6. Language detector (lingua-py, offline) identifies source language
-7. Translation stages (abbreviations → phrasebook → cache → slang expansion → WoW terms → provider chain)
-8. **Streaming**: original message emitted immediately, translation update follows when the provider responds
-9. Overlay renders with channel colors, updates in-place on translation arrival
+1. The addon adds glossary tooltips in WoW. Retail and Forever load the same
+   Lua modules from separate manifests.
+2. The companion captures the selected screen region, recognizes chat and
+   deduplicates messages between frames. The optional WoW chat log can stand
+   in when frame capture or recognition is unavailable.
+3. The pipeline emits the original immediately, runs provider translation in
+   a worker and updates the same overlay entry with the result.
 
 ## Translation Providers
 
@@ -77,7 +41,6 @@ modules, and every module the rest of this document names:
 | `setup_wizard` | ~460 | First-run wizard, PyQt (5 steps) |
 | `settings_gtk` | ~440 | Linux settings window |
 | `pipeline` | ~440 | Translation orchestration with streaming |
-| `memory_reader_windows` | ~350 | Poll loop, sequence tracking, and what to tell the user when nothing arrives |
 | `parser` | ~430 | WoW chat log parser (EN+RU clients, addon record format) |
 | `settings_dialog` | ~430 | Windows settings UI (tabs: General, Overlay, Hotkeys, About) |
 | `translators/gigachat_provider` | ~400 | GigaChat backend: it is an LLM, so the request is a chat completion pinned to translating |
@@ -85,7 +48,6 @@ modules, and every module the rest of this document names:
 | `config` | ~390 | Config JSON, atomic save, migrations, channel toggle table |
 | `tray_sni` | ~390 | Linux tray icon over the StatusNotifierItem D-Bus spec |
 | `setup_wizard_gtk` | ~370 | First-run wizard, GTK |
-| `memory_reader_linux` | ~330 | `process_vm_readv` via the Rust scanner |
 | `provider_settings_qt` | ~290 | Credential fields rendered from the provider registry |
 | `translators/base` | ~285 | `ProviderSpec`, registry, retry policy, result types |
 | `overlay_chrome` | ~280 | Building that window's furniture — title bar, toolbar, chat area, reply row |
@@ -103,22 +65,18 @@ modules, and every module the rest of this document names:
 | `x11_window` | ~135 | EWMH always-on-top and positioning for the X11 overlay mode |
 | `hotkeys_windows` / `hotkeys_linux` | ~120 each | Global hotkeys per platform, behind the `hotkeys` dispatcher |
 | `translators/service` | ~110 | Picks a provider, falls through to the next on failure |
-| `native_scanner` | ~110 | ctypes binding to the Rust scanner library |
 | `watcher` | ~105 | File watcher fallback (polls WoWChatLog.txt) |
 | `glossary` | ~90 | WoW abbreviation lookup + context-gated expansion |
 | `slang` | ~85 | Gaming slang normalizer before the provider call |
 | `text_utils` | ~80 | URL stripping, token preservation, color code removal |
 | `translator` | ~55 | Re-export shim: the import path the rest of the app uses |
-| `memory_reader`, `hotkeys` | ~25, ~10 | Platform dispatchers |
 
 ## Threading Model
 
 | Thread | Owns | Writes to |
 |--------|------|-----------|
 | Main (PyQt6 or GTK4 event loop) | Overlay, Settings, Tray | `_config` via `update_config()` |
-| Memory reader | `WoWAddonBufReader._run_loop` | Calls `pipeline._on_new_line` |
 | File watcher (fallback) | `ChatLogWatcher._poll_loop` | Calls `pipeline._on_new_line` |
-| Rust scanner | Anchor lookup and, failing that, the region sweep | Return values only (no shared state) |
 
 **Thread safety:**
 - `_recent_messages` protected by `threading.Lock`
@@ -131,11 +89,9 @@ modules, and every module the rest of this document names:
 
 | Decision | Rationale |
 |----------|-----------|
-| Memory buffer, not file watcher | WoW buffers WoWChatLog.txt by volume, and chat is low volume — minutes of delay. Through memory: one poll |
 | Overlay, not in-game UI | WoW Lua sandbox cannot make HTTP requests. An external overlay can call a translation API |
 | Streaming translation | Show original immediately (0ms), translation arrives async (0.5-2s). Perceived latency = 0 |
 | Outgoing via clipboard | No automation — the app never sends chat; the user pastes it |
-| Python, with Rust where it counts | The reading is I/O-bound and Python is fine for it; finding the buffer is not, and that part is a Rust cdylib. Python gives PyQt6/GTK4, lingua-py and the provider SDKs |
 | GigaChat first in the chain | Reachability, not quality: no card, no VPN, free for individuals. MyMemory second because it needs no account at all |
 | MIT license | Compatible with Pirson's WoW Translator (MIT), simplest for community |
 
@@ -153,11 +109,10 @@ than re-implemented in it.
   `test_translator_mymemory.py`, `test_gigachat_credential.py`
 - Addon: `test_addon_toc_and_libs.py`, `test_addon_dict_engine.py`,
   `test_addon_dict_corpus.py`, `test_addon_dict_locales.py`,
-  `test_addon_companion_buffer.py`, `test_addon_companion_contract.py`,
   `test_addon_commands.py`, `test_addon_config_settings.py`,
   `test_dict_coverage.py`
 - UI and packaging: `test_i18n_completeness.py`, `test_settings_layout.py`,
-  `test_overlay_theme.py`, `test_hotkeys_wired.py`, `test_native_scanner.py`,
+  `test_overlay_theme.py`, `test_hotkeys_wired.py`,
   `test_config_upgrade.py`, `test_debug_log_privacy.py`,
   `test_release_workflow.py`, and `test_tray_sni.py`, which needs PyGObject and
   skips where it is absent

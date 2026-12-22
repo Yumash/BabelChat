@@ -29,16 +29,19 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Build Rust scanner DLL
-        run: |
-          cargo build --release --manifest-path babelchat_scanner_win/Cargo.toml
-          Copy-Item babelchat_scanner_win/target/release/babelchat_scanner_win.dll app/babelchat_scanner_win.dll
-
       - name: Fetch OCR recognition models
         run: python tools/fetch_ocr_models.py
 
       - name: Build .exe
         run: pyinstaller build.spec
+
+      - name: Check that the Windows bundle excludes the retired scanner
+        run: |
+          $contents = pyi-archive_viewer -l -r dist/BabelChat.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list the Windows bundle' }
+          if ($contents -match 'babelchat_scanner|app[.]memory_reader|app[.]memory_scan_windows|app[.]native_scanner|pymem') {
+            throw 'Retired memory scanner found in the Windows bundle'
+          }
 
       - name: Package companion app
         run: |
@@ -116,9 +119,6 @@ jobs:
           ninja -C build
           sudo ninja -C build install
           sudo ldconfig
-
-      - name: Build Rust scanner
-        run: cargo build --release --manifest-path babelchat_scanner_linux/Cargo.toml
 
       - name: Python environment
         run: |

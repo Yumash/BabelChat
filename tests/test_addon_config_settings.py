@@ -114,10 +114,23 @@ def test_a_missing_settings_table_is_survivable(core):
 
 @pytest.mark.parametrize(("old_mode", "expected"), [("auto", False), ("always", True), ("manual", True)])
 def test_legacy_companion_preference_becomes_a_manual_dictionary_choice(core, old_mode, expected):
-    core.lua.execute("BabelChatDB.dict = { enabled = true }; BabelChatDB.companion = { enabled = true }")
+    core.lua.execute(
+        """
+        BabelChatDB.dict = { enabled = true }
+        BabelChatDB.companion = { enabled = true, autoLog = true, flushInterval = 9 }
+        BabelChatDB.wctbuf = "old chat"
+        BabelChatDB.wctAnchor = 12
+        BabelChatDB.wctSeq = 3
+        BabelChatDB.wctFlush = 4
+        """
+    )
     core.lua.globals().BabelChatDB.dict.mode = old_mode
     settings = core.addon_table.InitialiseSavedVariables()
     assert settings.dict.enabled is expected
+    assert settings.companion.enabled is None
+    assert settings.companion.autoLog is True
+    assert settings.companion.flushInterval == 9
+    assert (settings.wctbuf, settings.wctAnchor, settings.wctSeq, settings.wctFlush) == (None,) * 4
     settings.dict.enabled = True
     assert core.addon_table.InitialiseSavedVariables().dict.enabled is True
 

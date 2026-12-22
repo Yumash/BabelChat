@@ -2,11 +2,9 @@
 # Build BabelChat as a self-contained ("fat") AppImage.
 #
 # Pipeline:
-#   1. compile the Rust memory scanner (cdylib -> libbabelchat_scanner.so)
-#   2. copy it to app/ where the loader + spec expect it
-#   3. PyInstaller (onedir) -> dist/BabelChat/
-#   4. assemble an AppDir
-#   5. linuxdeploy + GTK plugin bundles the whole GTK stack -> *.AppImage
+#   1. PyInstaller (onedir) -> dist/BabelChat/
+#   2. Assemble an AppDir
+#   3. Bundle the GTK stack with linuxdeploy -> *.AppImage
 #
 # Usage:  ./build-linux.fish
 # Run from the project root with your venv activated.
@@ -32,19 +30,7 @@ if not set -q VIRTUAL_ENV
     sleep 3
 end
 
-# ── 1. Rust scanner ───────────────────────────────────────────────────────
-echo "▶  Building Rust scanner (release)…"
-cargo build --release --manifest-path babelchat_scanner_linux/Cargo.toml
-or begin; echo "✗  cargo build failed."; exit 1; end
-
-set -l so babelchat_scanner_linux/target/release/libbabelchat_scanner.so
-if not test -f $so
-    echo "✗  Expected $so but it wasn't produced."; exit 1
-end
-cp $so app/libbabelchat_scanner.so
-echo "▶  Copied scanner → app/libbabelchat_scanner.so"
-
-# ── 2. PyInstaller (onedir) ───────────────────────────────────────────────
+# ── 1. PyInstaller (onedir) ───────────────────────────────────────────────
 echo "▶  Running PyInstaller (onedir)…"
 python -m PyInstaller --noconfirm build-linux.spec
 or begin; echo "✗  PyInstaller failed."; exit 1; end
@@ -53,7 +39,7 @@ if not test -d dist/$APPNAME
     echo "✗  Expected dist/$APPNAME/ (onedir output) — is the spec set to onedir?"; exit 1
 end
 
-# ── 3. assemble AppDir ────────────────────────────────────────────────────
+# ── 2. assemble AppDir ────────────────────────────────────────────────────
 echo "▶  Assembling AppDir…"
 set -l APPDIR $root/AppDir
 rm -rf $APPDIR
@@ -109,7 +95,7 @@ or begin; echo "✗  Icon scaling failed."; exit 1; end
 # the LD_LIBRARY_PATH is appended to the hook that IS sourced — see step 4's
 # plugin patch below.
 
-# ── 4. locate tooling ─────────────────────────────────────────────────────
+# ── 3. locate tooling ─────────────────────────────────────────────────────
 set -l LD (command -v linuxdeploy-x86_64.AppImage; or echo $TOOLS_DIR/linuxdeploy-x86_64.AppImage)
 set -l GTKPLUGIN (command -v linuxdeploy-plugin-gtk.sh; or echo $TOOLS_DIR/linuxdeploy-plugin-gtk.sh)
 if not test -f $LD
@@ -153,7 +139,7 @@ if test -w $GTKPLUGIN; and not grep -q 'BabelChat LD_LIBRARY_PATH' $GTKPLUGIN
     echo "▶  Patched GTK plugin: hook now exports LD_LIBRARY_PATH for bundled libs"
 end
 
-# ── 5. run linuxdeploy + GTK plugin → AppImage ────────────────────────────
+# ── 4. run linuxdeploy + GTK plugin → AppImage ────────────────────────────
 echo "▶  Bundling GTK stack + building AppImage…"
 # The gtk plugin reads these; keep PATH visible to it.
 set -x DEPLOY_GTK_VERSION 4

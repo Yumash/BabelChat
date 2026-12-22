@@ -8,10 +8,10 @@ ship under the same number.
 
 ---
 
-## [3.5.0-alpha.3] — 2026-12-22
+## [3.5.0-alpha.4] — 2026-12-22
 
 > **Test build.** This prerelease incorporates feedback from a Retail raid.
-> [Release notes in Russian](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.3/CHANGELOG_ru.md).
+> [Release notes in Russian](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.4/CHANGELOG_ru.md).
 
 ### Fixed
 
@@ -26,6 +26,9 @@ ship under the same number.
 
 ### Changed
 
+- Removed the process-memory scanner and addon ring buffer from the source and
+  Windows and Linux packages. Retail and Forever share the OCR reader and the
+  addon code. The optional WoW chat-log fallback remains available.
 - The Windows and Linux overlays show one OCR feed. Choose the visible chat
   and channels in WoW. Translations appear beneath their originals.
 - The addon has one explicit in-game glossary switch and a copyable download

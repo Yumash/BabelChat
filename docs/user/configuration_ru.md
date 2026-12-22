@@ -54,8 +54,6 @@
 | `/babel config` | Открыть настройки WoW |
 | `/babel on` / `off` | Вкл/выкл словарный перевод |
 | `/babel test` или `/babel test spellbook port` | Проверить словарь в своём окне чата |
-| `/babel companion` | Статус буфера компаньона |
-| `/babel poll on` / `off` | Вкл/выкл fallback опрос ChatFrame |
 | `/babel log on` / `off` | Вкл/выкл логирование чата |
 
 ## config.json

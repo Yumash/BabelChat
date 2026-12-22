@@ -97,7 +97,6 @@ def run_pipeline_on(line: str, tmp_path, *, channels=None, translator=None):
         chatlog_path=tmp_path / "WoWChatLog.txt",
         db_path=str(tmp_path / "cache.db"),
         enabled_channels=channels if channels is not None else {Channel.SAY, Channel.GUILD},
-        use_memory_reader=False,
     )
     pipeline = TranslationPipeline(config, lambda _m: None)
     if translator is not None:
@@ -170,7 +169,6 @@ def test_a_whisper_is_not_quoted_in_the_application_log_above_debug(tmp_path, ca
         chatlog_path=tmp_path / "WoWChatLog.txt",
         db_path=str(tmp_path / "cache.db"),
         enabled_channels={Channel.SAY},
-        use_memory_reader=False,
         capture_source="ocr",
         translation_enabled=False,
     )

@@ -244,7 +244,6 @@ DOCS = (
     "docs/tech/addon.md",
     "docs/tech/architecture.md",
     "docs/tech/dictionary.md",
-    "docs/tech/memory-reader.md",
     "docs/tech/pipeline.md",
     "docs/user/quickstart.md",
     "docs/user/quickstart_ru.md",
@@ -410,13 +409,7 @@ def toc_directive(name: str) -> str | None:
     return None
 
 
-def test_the_saved_variable_the_companion_reads_is_declared():
-    """The single line the whole companion protocol rests on. Without it WoW
-    never persists BabelChatDB, so BabelChatDB.wctbuf never exists, the memory
-    reader finds nothing, and the app looks broken with no error anywhere.
-
-    Nothing covered it: renaming it left the entire suite green.
-    """
+def test_the_glossary_settings_saved_variable_is_declared():
     assert toc_directive("SavedVariables") == "BabelChatDB"
 
 

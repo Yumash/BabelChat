@@ -1,9 +1,7 @@
 """The OCR chat source: reads the chat area off the screen.
 
-It plugs into the pipeline exactly where the memory reader does: same
-constructor shape, same `start()`/`stop()`, and it hands over chat-log format
-lines through `on_new_line`. Everything after that point (parser, detector,
-translator, overlay) neither knows nor cares which source a line came from.
+It hands chat-log format lines to the same parser and translation pipeline
+used for the optional file fallback.
 
 One pass of the loop:
 
@@ -148,7 +146,7 @@ class OcrChatWatcher:
         self._attached = False
         self._last_lines: list[str] = []
 
-    # ── source interface (mirrors MemoryChatWatcher) ─────────────────────────
+    # ── source interface ─────────────────────────
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():

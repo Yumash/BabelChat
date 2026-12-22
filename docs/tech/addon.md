@@ -9,7 +9,7 @@ addon/BabelChat/
 ├── Commands.lua        # Slash commands, self test, first-run welcome frame
 ├── DictEngine.lua      # Dictionary engine: marks known terms in a chat line
 ├── GlossTooltip.lua    # Answers the mark: the term's meaning on hover or click
-├── CompanionBuffer.lua # Ring buffer for companion app (ReadProcessMemory)
+├── ChatLog.lua         # Optional chat log flushing
 ├── Config.lua          # Settings UI panel (Interface > AddOns > BabelChat)
 ├── Locales.lua         # UI strings (EN, RU, ES)
 ├── Data/               # 13 dictionary files (438 terms × 14 languages)
@@ -25,39 +25,9 @@ data file listed after the engine contributes nothing.
 
 ## Chat Filter (Core.lua)
 
-BabelChat hooks all chat events via `ChatFrame_AddMessageEventFilter`:
-
-```lua
-ChatFrame_AddMessageEventFilter(event, ChatFilter)
-```
-
-The `ChatFilter` function:
-1. Shortens the event name (`CHAT_MSG_GUILD` → `GUILD`). For `CHAT_MSG_CHANNEL`
-   it sends `CHANNEL:<zoneChannelID>:<name>` instead: the name alone is
-   localised, so matching it against English words filed Trade on a Russian
-   client as General. The id is the same number on every locale, and 0 means a
-   player-made channel. If the id cannot be read, the older `CHANNEL:<name>`
-   form goes out and the companion falls back to matching the name
-2. Runs the dictionary, if it is enabled and the channel is not filtered out,
-   marking the known terms in the line with a tint and a link of the addon's own
-3. Writes to the companion buffer — ALL channels, regardless of the dictionary's
-   channel filter — tagged `DICT` if the dictionary changed the line, `RAW`
-   otherwise
-4. Returns the modified text for in-game display
-
-Both the dictionary call and the buffer write are wrapped in `pcall`. An error
-escaping a chat event filter does not lose one message; it breaks the filter for
-every line that follows, for the rest of the session.
-
-## Ring Buffer (CompanionBuffer.lua)
-
-- 50-message ring buffer with dedup (author+text, 2s TTL)
-- Format: `SEQ|KIND|EVENT|author|text` (tab separator for DICT translated text)
-- Flushed to `BabelChatDB.wctbuf` every 0.25s via `C_Timer.NewTicker`
-- Pre-allocated SavedVariable keys for pointer stability — this is load-bearing,
-  not tidiness: the companion holds the address of one slot in this table, and
-  adding a key afterwards would rehash it and move every slot
-- `pcall` wrapping for secret-tainted instance chat
+The addon uses standard chat event filters to mark known glossary terms when
+its glossary and the chat channel are enabled. The filter guards dictionary
+lookup with `pcall` so unavailable chat arguments leave the line unchanged.
 
 ## Dictionary Engine (DictEngine.lua)
 
@@ -121,9 +91,7 @@ WoW settings panel, six sections in this order:
    (Say also covers Yell; Party also covers instance chat; Whisper also covers
    Battle.net whispers)
 4. **Language** — 14-language dropdown, plus the Test button
-5. **Companion App** — enable/disable the companion buffer. Off by default: the
-   addon works standalone, and nothing is written to memory until this is on
-6. **About** — credits and donation details
+5. **Companion App** — OCR description and copyable download link.
 
 ## Slash Commands (Commands.lua)
 
@@ -133,8 +101,6 @@ WoW settings panel, six sections in this order:
 | `/babel config` (or `settings`) | Open the settings panel |
 | `/babel on` / `off` | Toggle the dictionary |
 | `/babel test` | Mark a sample LFG line, forced even when the companion is running, and list each marked term with its meaning |
-| `/babel companion` (or `buf`) | Buffer status: messages, seq, flush ticker, poll fallback |
-| `/babel poll on/off` | Toggle the GetMessageInfo fallback |
 | `/babel log on/off` | Toggle WoW's chat file logging plus the periodic log flush |
 
 Every reply goes through the locale table, so the commands report in the client's
@@ -142,32 +108,9 @@ language rather than in English.
 
 ## SavedVariables
 
-`BabelChatDB` — declared by the TOC's `## SavedVariables` line, which the whole
-companion protocol rests on: without it WoW never persists the table, so
-`wctbuf` never exists and the app looks broken with no error anywhere.
-
-- `dict.*` — dictionary settings: `enabled`, `targetLocale` (unset until
-  detected from the client), `mode` (`auto` / `always`), `chatColor`,
-  `settings.*` category toggles, `settings.channels` event toggles
-- `companion.*` — `enabled`, `autoLog`, `verbose`, `pollFallback`, and
-  `flushInterval`, which is the interval for the *chat-log* flush started by
-  `/babel log on`. The memory buffer's own flush is the `FLUSH_INTERVAL`
-  constant in `CompanionBuffer.lua` (0.25s) and is not configurable
-- `minimap.*` — minimap icon position
-- `wctbuf` — ring buffer content (read by companion app)
-- `wctSeq` — sequence counter (persists across `/reload`)
-- `wctFlush` — the pulse: a rebuild counter that ticks on every flush, including
-  the idle ones every two seconds. It is what lets the companion tell a live
-  buffer from the bytes an earlier one left behind, which are otherwise
-  identical — same markers, same last message. Persists across `/reload`, or the
-  live buffer would look older than the corpse of the previous session
-- `wctAnchor` — a constant, written once and never changed. The companion finds
-  it and then reads the buffer through the table slot beside it, instead of
-  searching memory for the string, which moves on every rebuild. It has to be
-  set inside `PreallocateCompanionKeys` with the others: adding a key later
-  rehashes the table, and a rehash moves every slot including the one the
-  companion is holding. See [memory-reader.md](memory-reader.md)
-- `firstRun` — drives the welcome frame
+`BabelChatDB` stores glossary preferences, chat-log settings and minimap state.
+On upgrade, the addon migrates the old glossary preference and clears the
+retired memory transport settings and serialized chat entries.
 
 ## Migration
 

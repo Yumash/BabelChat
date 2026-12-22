@@ -26,10 +26,7 @@ Extract anywhere (Desktop, Downloads, wherever you like).
 
 Double-click `BabelChat.exe`.
 
-> Administrator rights are **not** needed. `ReadProcessMemory` against a process
-> owned by the same user works without them, and standing elevation turns an
-> ordinary library-planting bug into a full compromise. If older instructions
-> told you to run as administrator, they are out of date — don't.
+> Screen capture works with a normal user account.
 
 ## Step 3: Setup Wizard
 

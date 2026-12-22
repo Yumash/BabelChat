@@ -242,7 +242,7 @@ STRINGS: dict[str, str] = {
     "about.donate_dictionary": "Diccionario de términos WoW — Pirson",
     "about.donate_dictionary_desc": "Idea de traducción en el juego y diccionario de 314 términos en 14 idiomas",
     "about.donate_app": "Aplicación acompañante — Andrey Yumashev",
-    "about.donate_app_desc": "Overlay, traducción DeepL, lectura de memoria, streaming",
+    "about.donate_app_desc": "Overlay, OCR, servicios de traducción",
     # ── overlay ─────────────────────────────────────────────────────
     "overlay.session_start": "nueva sesión",
     # ── error ────────────────────────────────────────────────────
@@ -255,13 +255,10 @@ STRINGS: dict[str, str] = {
     "error.credential_shape": "El servidor no pudo leer las credenciales. Normalmente significa que la clave de autorización completa — la cadena larga que termina en == — se pegó en el campo Client Secret. Hacen falta los dos valores por separado: Client ID y Client Secret, ambos con la forma 01234567-89ab-cdef-0123-456789abcdef.",
     "error.scope_rejected": "La clave funciona, pero el proyecto está en el plan equivocado: la aplicación pide acceso para particulares (GIGACHAT_API_PERS) y este proyecto no lo tiene. Cree un proyecto GigaChat API con acceso para particulares.",
     "error.credential_missing": "Rellene ambos campos: Client ID y Client Secret. Los dos aparecen en la página del proyecto en Sber Studio.",
-    "overlay.wow.searching": "Buscando el proceso de WoW. Inicia el juego y la captura empieza sola.",
+    "overlay.wow.searching": "Esperando una imagen legible del área de chat seleccionada.",
     "overlay.wow.offline": "WoW no está en ejecución.",
-    "overlay.wow.access_denied": "Windows no permite leer la memoria de WoW. Normalmente significa que el juego se ejecuta como administrador y BabelChat no. Ejecuta ambos igual: o los dos normales, o los dos elevados.",
-    "overlay.wow.no_buffer": "WoW está en ejecución, pero el addon no escribe su búfer. Comprueba en la pantalla de selección de personaje que BabelChat esté activado y cargado para ese personaje. En el juego, /babel status lo dice.",
     "overlay.wow.unknown": "No se pudo leer la memoria de WoW: {e}",
     "overlay.refused": "el traductor rechazó este mensaje",
-    "overlay.wow.chat_locked": "Hay una llave mítica en curso. Hasta que termine, el juego no entrega el texto del chat a los addons: es una restricción de Blizzard y no se puede evitar. La traducción vuelve sola al terminar. Las bandas y las mazmorras normales no se ven afectadas.",
     # ── screen capture (OCR) source ─────────────────────────────────
     "wizard.source.title": "Origen del chat",
     "wizard.source.intro": "BabelChat lee el chat de la pantalla. Seleccione el área del chat una vez y pulse Probar para comprobar que ve las líneas.",

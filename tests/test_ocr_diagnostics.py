@@ -224,7 +224,6 @@ def pipeline_with_screen_source(tmp_path):
         target_lang="RU",
         own_language=Language.ENGLISH,
         db_path=str(tmp_path / "cache.db"),
-        use_memory_reader=False,
         capture_source="ocr",
         enabled_channels=enabled_channels(AppConfig()),  # Trade is off by default
     )
@@ -433,7 +432,6 @@ def _pipeline(tmp_path, source: str):
         target_lang="RU",
         own_language=Language.ENGLISH,
         db_path=str(tmp_path / "cache.db"),
-        use_memory_reader=False,
         capture_source=source,
         translation_enabled=False,  # deliver as read, with no network involved
         enabled_channels=enabled_channels(AppConfig()),  # Trade is off by default

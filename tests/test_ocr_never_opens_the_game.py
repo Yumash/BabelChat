@@ -1,17 +1,10 @@
-"""The screen source never opens the game process.
-
-That is the whole point of choosing it, so it is asserted over the source rather
-than promised in a description (issue #17 sets the same bar for the pixel
-transport). Two checks: nothing in the screen-capture modules names an API that
-opens another process or reads its memory, and the pipeline, set to the screen
-source, never constructs the memory reader.
-"""
+"""OCR capture and the pipeline do not use a game process reader."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from lingua import Language
@@ -22,6 +15,7 @@ APP = Path(__file__).resolve().parent.parent / "app"
 
 # Every module that is part of reading chat off the screen.
 SCREEN_MODULES = (
+    "pipeline.py",
     "ocr_parse.py",
     "ocr_vocabulary.py",
     "ocr_engine.py",
@@ -84,22 +78,18 @@ def test_every_screen_module_exists() -> None:
     assert missing == []
 
 
-def test_the_screen_source_never_constructs_the_memory_reader(tmp_path) -> None:
+def test_an_old_memory_setting_still_starts_ocr(tmp_path) -> None:
     config = PipelineConfig(
         chatlog_path=tmp_path / "WoWChatLog.txt",
         providers={"deepl": {"api_key": "fake"}},
         target_lang="RU",
         own_language=Language.RUSSIAN,
         db_path=str(tmp_path / "cache.db"),
-        use_memory_reader=True,  # even when asked
         capture_source="memory",  # and even when the config still says memory
     )
-    with (
-        patch("app.memory_reader.MemoryChatWatcher", MagicMock(name="MemoryChatWatcher")) as memory_reader,
-        patch("app.ocr_reader.OcrChatWatcher.start"),
-    ):
+    with patch("app.ocr_reader.OcrChatWatcher.start") as start:
         pipeline = TranslationPipeline(config, lambda _m: None)
         pipeline.start()
         pipeline.stop()
-    memory_reader.assert_not_called()
+    start.assert_called_once()
     assert pipeline._config.capture_source == "ocr"

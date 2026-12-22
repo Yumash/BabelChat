@@ -1,36 +1,10 @@
-"""The wire format between the WoW addon and the companion app.
-
-The addon keeps a ring buffer inside a SavedVariable string and the companion
-reads that string straight out of the game process. Both ends must agree on the
-framing, and until now both ends of the *reader* — the Windows one and the Linux
-one — carried their own copy of the parsing rules. They had already drifted
-apart by a few comment lines, and a fix applied to one silently missed the other.
-
-The format, one record per line:
-
-    __WCT_BUF_NNNN__
-    0|META|PLAYER|Name-Realm
-    17|RAW|SAY|Thrall-Sargeras|hello everyone
-    18|DICT|CHANNEL:Trade|Vasya|wts crest
-    __WCT_END__
-
-`NNNN` is the sequence counter modulo 10000 — cosmetic padding for a quick
-staleness check; the authoritative sequence is the unbounded number that opens
-each record. `KIND` is RAW or DICT, where DICT means the addon also glossed the
-line in the player's own chat window. Fields are sanitised by the addon before
-they get here: no record can contain a newline, a tab, or the frame markers.
-"""
+"""Render OCR chat records in the format consumed by the WoW log parser."""
 
 from __future__ import annotations
 
-import re
 import time
 
-MARKER_START = b"__WCT_BUF_"
-MARKER_START_LEGACY = b"__WCT_BUF__"
-MARKER_END = b"__WCT_END__"
-
-# Addon event token → the channel name the log parser expects.
+# Chat event token → the channel name the log parser expects.
 _ADDON_CHANNEL_TO_LOG = {
     "SAY": "Say",
     "YELL": "Yell",
@@ -48,56 +22,6 @@ _ADDON_CHANNEL_TO_LOG = {
     "BATTLEGROUND": "Instance",
     "BATTLEGROUND_LEADER": "Instance Leader",
 }
-
-_LEADING_CLOCK = re.compile(r"^\d{1,2}:\d{2}:\d{2}\s+")
-
-_NOISE_PREFIXES = ("<DBM>", "<BW>", "<WA>", "|TInterface", "[WCT]", "[MoveAny")
-_NOISE_PHRASES = ("has earned", "achievement", "creates:", "создает:")
-
-
-def is_system_noise(text: str) -> bool:
-    """True for addon chatter and achievement spam — never worth translating."""
-    stripped = _LEADING_CLOCK.sub("", text.lstrip())
-    if stripped.startswith(_NOISE_PREFIXES):
-        return True
-    if "|Hachievement:" in stripped:
-        return True
-    return any(phrase in stripped for phrase in _NOISE_PHRASES)
-
-
-def find_content_start(raw: bytes) -> int:
-    """Offset of the first record, or -1 if `raw` does not open a buffer."""
-    if raw.startswith(MARKER_START):
-        end = raw.find(b"__", len(MARKER_START))
-        if end != -1:
-            return end + 2
-    if raw.startswith(MARKER_START_LEGACY):
-        return len(MARKER_START_LEGACY)
-    return -1
-
-
-def extract_max_seq(content: bytes) -> int:
-    """Highest sequence number in a buffer payload; 0 if there is none.
-
-    Used to pick the freshest buffer when a scan turns up several — a stale copy
-    of the string can linger in the heap after the addon reallocates it.
-    """
-    max_seq = 0
-    for line in content.split(b"\n"):
-        line = line.strip()
-        if not line:
-            continue
-        idx = line.find(b"|")
-        if idx <= 0:
-            continue
-        try:
-            seq = int(line[:idx])
-        except ValueError:
-            continue
-        if seq > max_seq:
-            max_seq = seq
-    return max_seq
-
 
 # WoW's zoneChannelID: the same number on every locale, and 0 for a channel a
 # player made. Only the three we are confident of are listed; anything else
@@ -215,8 +139,3 @@ def make_synthetic_log_line(channel: str, author: str, text: str, *, clock: str 
         return None
     who = author or "Unknown"
     return f"{timestamp}  [{log_channel}] {who}: {text}"
-
-
-def bare_log_line(text: str) -> str:
-    """A timestamped line with no channel — the fallback when a record has no event."""
-    return f"{_timestamp()}  {text}"
