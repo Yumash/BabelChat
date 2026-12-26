@@ -62,10 +62,7 @@ block:
 
 You should get a green "valid". That's it.
 
-To have GigaChat tried first, pick it in **Preferred translator** at the bottom
-of the block. Any other services you configured stay as fallbacks: if the
-preferred one fails or runs out, the message goes to the next rather than being
-dropped.
+Enable online translation under chat capture. Choose GigaChat as the preferred translator. Other providers receive text only when fallback is enabled or you explicitly choose them in history.
 
 ---
 
@@ -123,25 +120,12 @@ from <https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt>
 
 ### Out of allowance
 
-1M tokens a year is a lot, but if you do run out nothing breaks: the other
-services you configured take over. **MyMemory** needs no registration at all and
-is always available, so you will not be left with no translation.
+Check the remaining quota or choose another provider. MyMemory does not require an account but needs a known source language. Automatic fallback requires separate permission.
 
-### No translation appears at all
+### No translation appears
 
-That is not about the key. Check, in order:
+Check the selected chat area, OCR script, language to skip and online permission. Return to WoW and wait for a new message. See [troubleshooting](faq.md).
 
-1. The addon is enabled in WoW (character select → **AddOns**).
-2. The overlay's title bar says "WoW: connected".
-3. The channel they are typing in is enabled in **Settings → Channels** —
-   Trade and General are off by default.
+## Privacy
 
----
-
-## What is sent to GigaChat
-
-The text of the messages being translated, and nothing else. Your character
-name, your realm and everything else stay on your machine.
-
-Full-sentence translation is optional in the first place: the built-in glossary
-of gaming terms works with no network and no key at all.
+The service receives text extracted from the screen. OCR can include private material accidentally. Keep personal windows and notifications outside the crop.

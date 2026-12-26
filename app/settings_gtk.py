@@ -17,7 +17,7 @@ from collections.abc import Callable  # noqa: E402
 import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, GLib, Gtk, PangoCairo  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from app.capture_source_gtk import CaptureSourceWidget  # noqa: E402
 from app.config import CHANNEL_TOGGLES, AppConfig  # noqa: E402
@@ -44,37 +44,7 @@ _LANGS = list(LANGUAGES)
 # Russian in `tr`, so eight of the eleven entries here changed nothing at all.
 _UI_LANGS = list(UI_LANGUAGES)
 
-_DEFAULT_FONT = "System default"
-# Curated overlay-friendly fonts; only the ones actually installed are shown.
-# The generic Pango families (Sans/Serif/Monospace) always resolve.
-_COMMON_FONTS = [
-    "Sans",
-    "Serif",
-    "Monospace",
-    "DejaVu Sans",
-    "Noto Sans",
-    "Liberation Sans",
-    "Cantarell",
-    "Ubuntu",
-    "Inter",
-    "Roboto",
-    "Open Sans",
-    "Fira Sans",
-    "Hack",
-    "Hack Nerd Font",
-    "JetBrains Mono",
-    "Fira Code",
-]
-
-
-def _installed_font_options() -> list[str]:
-    """Curated fonts filtered to what's installed, generics always included."""
-    try:
-        families = {f.get_name().lower() for f in PangoCairo.FontMap.get_default().list_families()}
-    except Exception:  # noqa: BLE001 — never break settings over font probing
-        families = set()
-    generics = {"sans", "serif", "monospace"}
-    return [f for f in _COMMON_FONTS if f.lower() in generics or f.lower() in families]
+from app.fonts_gtk import _DEFAULT_FONT, _installed_font_options  # noqa: E402
 
 
 class SettingsWindowGtk:
@@ -85,9 +55,11 @@ class SettingsWindowGtk:
         config: AppConfig,
         on_saved: Callable[[AppConfig], None] | None = None,
         app: Gtk.Application | None = None,
+        pipeline=None,
     ) -> None:
         self._config = config
         self._on_saved = on_saved
+        self.pipeline = pipeline
         self._checks: dict[str, Gtk.CheckButton] = {}
 
         self._win = Gtk.Window()
@@ -129,6 +101,13 @@ class SettingsWindowGtk:
             script=self._config.ocr_script,
         )
         root.append(self._capture)
+        if self.pipeline is not None:
+            from app.history_gtk import History
+
+            root.append(History(self.pipeline, self._config))
+        from app.privacy_gtk import Privacy
+
+        self._privacy = Privacy(root, self._config)
 
         # Channels
         root.append(self._section(tr("settings.channels_group")))
@@ -453,6 +432,7 @@ class SettingsWindowGtk:
         c.ocr_region = self._region.to_dict() if self._region else {}
         c.ocr_portal_token = self._portal_token
         c.ocr_interval = self._capture.interval
+        self._privacy.apply(c)
         c.ocr_script = self._capture.script
         for attr, cb in self._checks.items():
             setattr(c, attr, cb.get_active())

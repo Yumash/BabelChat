@@ -9,7 +9,6 @@ import signal
 import sys
 
 from dotenv import load_dotenv
-from lingua import Language
 from PyQt6.QtCore import QThread, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 
@@ -17,19 +16,18 @@ from app import debug_log
 from app.about_dialog import AboutDialog
 from app.config import (
     AppConfig,
-    capture_fields,
-    enabled_channels,
-    resolve_chatlog_path,
     saved_config_exists,
 )
+from app.config import enabled_channels as enabled_channels
 from app.hotkeys import GlobalHotkeyManager
 from app.i18n import startup_ui_language, tr
 from app.overlay import ChatOverlay
-from app.parser import Channel
 from app.pipeline import PipelineConfig, TranslationPipeline
+from app.runtime import _LANG_CODE_TO_LINGUA as _LANG_CODE_TO_LINGUA
+from app.runtime import ReplyClient, _build_pipeline_config
 from app.settings_dialog import SettingsDialog
 from app.single_instance import _ensure_single_instance
-from app.translator import TranslatorService, any_configured
+from app.translator import any_configured
 from app.tray import TrayIcon
 
 # Configure logging: file only at startup (no StreamHandler — console may not exist
@@ -59,24 +57,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Lingua language code mapping
-_LANG_CODE_TO_LINGUA: dict[str, Language] = {
-    "EN": Language.ENGLISH,
-    "RU": Language.RUSSIAN,
-    "DE": Language.GERMAN,
-    "FR": Language.FRENCH,
-    "ES": Language.SPANISH,
-    "IT": Language.ITALIAN,
-    "PT": Language.PORTUGUESE,
-    "PL": Language.POLISH,
-    "NL": Language.DUTCH,
-    "UK": Language.UKRAINIAN,
-    "TR": Language.TURKISH,
-    "ZH": Language.CHINESE,
-    "JA": Language.JAPANESE,
-    "KO": Language.KOREAN,
-}
-
 
 class PipelineThread(QThread):
     """Runs TranslationPipeline in a background thread."""
@@ -93,6 +73,8 @@ class PipelineThread(QThread):
             config=self._config,
             on_message=lambda msg: self.message_ready.emit(msg),
         )
+        if self._pipeline._config is not self._config:
+            self._pipeline.update_config(self._config)
         self._pipeline.start()
         self.exec()  # Event loop to keep thread alive
 
@@ -104,6 +86,7 @@ class PipelineThread(QThread):
 
     def update_config(self, config: PipelineConfig) -> None:
         """Forward config update to the pipeline (thread-safe)."""
+        self._config = config
         if self._pipeline:
             self._pipeline.update_config(config)
 
@@ -119,26 +102,6 @@ class PipelineThread(QThread):
     @property
     def pipeline(self) -> TranslationPipeline | None:
         return self._pipeline
-
-
-def _build_pipeline_config(config: AppConfig, on_token=None) -> PipelineConfig:
-    """Convert AppConfig to PipelineConfig."""
-    chatlog = resolve_chatlog_path(config)
-    own_lang = _LANG_CODE_TO_LINGUA.get(config.own_language, Language.ENGLISH)
-
-    channels = enabled_channels(config)
-
-    return PipelineConfig(
-        chatlog_path=chatlog,
-        providers=config.providers,
-        translator_priority=config.translator_priority,
-        target_lang=config.target_language,
-        own_language=own_lang,
-        enabled_channels=channels,
-        skip_own_messages=config.skip_own_messages,
-        translation_enabled=config.translation_enabled_default,
-        **capture_fields(config, on_token),
-    )
 
 
 _console_initialized = False
@@ -217,17 +180,23 @@ def main() -> int:
     # Russian to a player anywhere in the world. The OS locale stands in until
     # the wizard saves a real preference. Same rule as the GTK entry point,
     # from the same function, so the two cannot drift apart again.
-    tr.set_language(startup_ui_language(config_exists=saved_config_exists(), saved=config.ui_language))
+    config_exists = saved_config_exists()
+    tr.set_language(startup_ui_language(config_exists=config_exists, saved=config.ui_language))
 
     # First run — setup wizard if no API key
-    if not any_configured(config.providers):
+    if not config_exists:
+        config.translator_priority = "mymemory"
+        config.own_language = config.target_language = tr.get_language()
+    if not config_exists or not any_configured(config.providers):
         from app.setup_wizard import SetupWizard
 
+        first_run = not config_exists
         while True:
-            wizard = SetupWizard(config)
+            wizard = SetupWizard(config, first_run=first_run)
             result = wizard.exec()
             if result == 2:  # Language changed — restart wizard
                 config = wizard.get_config()
+                first_run = wizard.first_run
                 continue
             if result != SetupWizard.DialogCode.Accepted:
                 return 0
@@ -238,8 +207,8 @@ def main() -> int:
 
     # Provide translator for the reply panel.
     # Reply translates outgoing messages — default to EN unless own language is EN.
-    reply_translator = TranslatorService.from_config(config)
-    reply_lang = "EN" if config.own_language != "EN" else config.target_language
+    reply_translator = ReplyClient(config)
+    reply_lang = config.reply_language
     overlay.set_translator(reply_translator, reply_lang)
 
     overlay.show()
@@ -262,7 +231,7 @@ def main() -> int:
     def open_settings() -> None:
         nonlocal config
         old_console = config.show_debug_console
-        dialog = SettingsDialog(config, clear_cache=pipeline_thread.clear_cache)
+        dialog = SettingsDialog(config, clear_cache=pipeline_thread.clear_cache, pipeline=pipeline_thread.pipeline)
         if dialog.exec() == SettingsDialog.DialogCode.Accepted:
             config = dialog.get_config()
             overlay.apply_settings(config)
@@ -274,6 +243,7 @@ def main() -> int:
             # Propagate language/channel settings to the pipeline thread
             new_pipeline_config = _build_pipeline_config(config, _remember_portal_token)
             pipeline_thread.update_config(new_pipeline_config)
+            overlay.set_translator(ReplyClient(config), config.reply_language)
             # Toggle debug console if setting changed
             if config.show_debug_console != old_console:
                 _setup_console(config.show_debug_console)
@@ -308,25 +278,16 @@ def main() -> int:
     # Start pipeline
     pipeline_config = _build_pipeline_config(config, _remember_portal_token)
     pipeline_thread = PipelineThread(pipeline_config)
+
+    def toggle(enabled):
+        pipeline_config.translation_enabled = enabled
+        if pipeline_thread.pipeline:
+            pipeline_thread.pipeline.translation_enabled = enabled
+
+    overlay.on_translation_toggle = toggle
+    if not pipeline_config.translation_enabled:
+        overlay._toggle_translation()
     pipeline_thread.message_ready.connect(overlay.add_message)
-
-    # Load chat history before starting real-time feed
-    from app.parser import parse_line
-    from app.pipeline import TranslatedMessage
-    from app.watcher import ChatLogWatcher
-
-    _history_watcher = ChatLogWatcher(pipeline_config.chatlog_path, lambda _: None)
-    _history_lines = _history_watcher.read_tail(max_lines=50)
-    history: list[TranslatedMessage] = []
-    for _line in _history_lines:
-        _msg = parse_line(_line)
-        if not _msg or _msg.channel not in pipeline_config.enabled_channels:
-            continue
-        # Skip NPC messages (names with spaces) in Say/Yell
-        if _msg.channel in (Channel.SAY, Channel.YELL) and " " in _msg.author:
-            continue
-        history.append(TranslatedMessage(original=_msg, translation=None))
-    overlay.load_history(history)
 
     pipeline_thread.start()
 

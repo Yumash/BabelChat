@@ -1,7 +1,7 @@
 ---
 slug: overlay-names-the-screen-problem
 title: "Оверлей называет проблему экранного источника текстом"
-status: planning
+status: done
 epic: null
 story: null
 complexity: null
@@ -18,9 +18,9 @@ scope_tools: []
 assurance_profiles: []
 assurance_impact: null
 depends_on: []
-completed_at: null
-resolution: null
-resolution_reason: null
+completed_at: "2026-12-26T22:26:14Z"
+resolution: obsolete
+resolution_reason: "Объединено в alpha5 по решению владельца. Отдельный этап отменён. Реализация и проверки в alpha5, живые сценарии перенесены в stable-350-acceptance и ocr-replay-corpus."
 tracker_refs: []
 started_model_id: null
 started_model_version: null

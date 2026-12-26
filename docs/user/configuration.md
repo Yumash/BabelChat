@@ -4,17 +4,13 @@
 
 Access via overlay toolbar button or system tray → Settings.
 
-### General Tab
+## History and privacy
 
-| Setting | Description |
-|---------|-------------|
-| Translation services | One row per provider: GigaChat, MyMemory, DeepL, Microsoft Translator. Fill in whichever you have — each validates on the spot, and the "Preferred" box picks which is tried first |
-| WoW Path | Auto-detected or manual. "Install Addon" button copies addon to WoW |
-| Interface Language | RU, EN, ES |
-| Your Language | Messages in this language are not translated |
-| Target Language | Foreign messages are translated to this language |
-| Channels | Party, Raid, Guild, Say, Yell, Whisper, Instance, Trade, General, Services, LFG, custom channels, emotes |
-| Skip own messages | Don't translate your own messages (auto-detected player name) |
+Open **Settings → Chat history**. Refresh the five-minute counters, search up to 100 messages by channel, player or text, copy an original, or explicitly send it to a selected provider. Quick replies copy English, Russian or Spanish text to your clipboard. Paste and send it yourself. A guild dictionary maps complete messages to a local translation and shows term notes in history. Import a JSON object such as `{"snow":"north tower"}`, review the replacement and apply it.
+
+Windows pauses live capture when the foreground window is not recognised as WoW. Linux cannot check focus. The Windows overlap check samples nine points and cannot catch every notification. OCR can mistake private text for ordinary chat. Recognised whispers are excluded from translation unless separately enabled. Keep sensitive content out of the selected area. Unlabelled wrapped lines may be omitted. There is no automatic log-file fallback.
+
+Online translation sends text to third parties and can cache original text and translations for seven days. Clearing session history leaves the overlay and translation cache intact. Use the separate cache control. Optional capture tracing writes full messages to disk. Never share credentials, configuration backups or raw chat traces.
 
 ### Overlay Tab
 
@@ -59,6 +55,8 @@ In WoW: ESC → Interface → AddOns → BabelChat
 
 ## config.json
 
+Legacy `channels_*` entries do not filter the screen. Use `share_whispers` for recognised whispers, and control visibility in the WoW chat tab.
+
 All companion app settings are stored in `config.json` (auto-created). You can edit it manually if needed:
 
 ```json
@@ -68,7 +66,13 @@ All companion app settings are stored in `config.json` (auto-created). You can e
     "mymemory": { "email": "" }
   },
   "translator_priority": "gigachat",
-  "wow_path": "D:/World of Warcraft",
+  "capture_source": "ocr",
+  "ocr_script": "auto",
+  "online": false,
+  "share_whispers": false,
+  "fallback": false,
+  "guild_terms": {},
+  "reply_language": "EN",
   "ui_language": "RU",
   "own_language": "RU",
   "target_language": "RU",

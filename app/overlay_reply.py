@@ -43,10 +43,8 @@ class ReplyDialog(QWidget):
         # treated as auxiliary surfaces that the compositor will not grant
         # keyboard focus to, so the input field could never be typed into.
         # A frameless, stays-on-top normal Window can be activated and focused.
-        super().__init__(parent,
-            Qt.WindowType.Window
-            | Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
+        super().__init__(
+            parent, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         # Must NOT show-without-activating: the dialog needs to be activatable so
@@ -94,24 +92,9 @@ class ReplyDialog(QWidget):
         input_row.addWidget(enter_btn)
 
         self._reply_lang_combo = QComboBox()
-        _reply_langs = [
-            ("EN", "EN"),
-            ("RU", "RU"),
-            ("DE", "DE"),
-            ("FR", "FR"),
-            ("ES", "ES"),
-            ("IT", "IT"),
-            ("PT", "PT"),
-            ("PL", "PL"),
-            ("UK", "UK"),
-            ("TR", "TR"),
-            ("ZH", "ZH"),
-            ("JA", "JA"),
-            ("KO", "KO"),
-            ("NL", "NL"),
-            ("CS", "CS"),
-            ("SV", "SV"),
-        ]
+        from app.languages import LANGUAGES
+
+        _reply_langs = [(code, code) for code in LANGUAGES]
         for code, label in _reply_langs:
             self._reply_lang_combo.addItem(f"\u2192 {label}", code)
         self._reply_lang_combo.setStyleSheet(
@@ -171,6 +154,9 @@ class ReplyDialog(QWidget):
         self._copy_btn.setText(tr("overlay.reply.copy"))
 
     def set_translator(self, translator: TranslatorService, target_lang: str) -> None:
+        self._reply_input.setEnabled(True)
+        if self._translator is not None and self._translator is not translator and hasattr(self._translator, "cancel"):
+            self._translator.cancel()
         self._translator = translator
         self._target_lang = target_lang
         idx = self._reply_lang_combo.findData(target_lang)
@@ -204,7 +190,11 @@ class ReplyDialog(QWidget):
         self._reply_input.setEnabled(False)
         lang = self._reply_lang_combo.currentData() or self._target_lang
         worker = ReplyTranslateWorker(self._translator, text, lang)
-        worker.signals.finished.connect(self._on_translated)
+        worker.signals.finished.connect(
+            lambda text, ok, client=self._translator: (
+                self._on_translated(text, ok) if client is self._translator else None
+            )
+        )
         self._thread_pool.start(worker)
 
     @pyqtSlot(str, bool)
@@ -239,8 +229,12 @@ class ReplyDialog(QWidget):
 
         self._status.setText(tr("overlay.reply.translating"))
         lang = self._reply_lang_combo.currentData() or self._target_lang
-        worker = ReplyTranslateWorker(self._translator, text, lang)
-        worker.signals.finished.connect(self._on_clipboard_translated)
+        worker = ReplyTranslateWorker(self._translator, text, lang, clipboard=True)
+        worker.signals.finished.connect(
+            lambda text, ok, client=self._translator: (
+                self._on_clipboard_translated(text, ok) if client is self._translator else None
+            )
+        )
         self._thread_pool.start(worker)
 
     @pyqtSlot(str, bool)
@@ -279,6 +273,9 @@ class ReplyPanelMixin:
 
     def set_translator(self, translator: TranslatorService, target_lang: str) -> None:
         """Provide the translator service and target language for reply translation."""
+        self._reply_input.setEnabled(True)
+        if self._translator is not None and self._translator is not translator and hasattr(self._translator, "cancel"):
+            self._translator.cancel()
         self._translator = translator
         self._target_lang = target_lang
         idx = self._reply_lang_combo.findData(target_lang)
@@ -318,7 +315,11 @@ class ReplyPanelMixin:
         self._reply_output.setText(tr("overlay.reply.translating"))
         self._reply_input.setEnabled(False)
         worker = ReplyTranslateWorker(self._translator, text, self._target_lang)
-        worker.signals.finished.connect(self._on_reply_translated)
+        worker.signals.finished.connect(
+            lambda text, ok, client=self._translator: (
+                self._on_reply_translated(text, ok) if client is self._translator else None
+            )
+        )
         self._thread_pool.start(worker)
 
     @pyqtSlot(str, bool)
@@ -367,4 +368,3 @@ class ReplyPanelMixin:
         # Subtract edge margin so dialog sits flush against the visible container
         self._reply_dialog.move(geo.left() + _EDGE_MARGIN, geo.bottom() - _EDGE_MARGIN)
         self._reply_dialog.resize(geo.width() - _EDGE_MARGIN * 2, self._reply_dialog.sizeHint().height())
-

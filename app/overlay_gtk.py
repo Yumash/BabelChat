@@ -142,7 +142,9 @@ _WOW_STATUS_INTERVAL = 2  # seconds between WoW connection status polls
 _MIN_W = 240
 _MIN_H = 140
 # Languages offered in the reply target-language selector (ISO codes).
-_REPLY_LANGS = ["EN", "RU", "ES", "DE", "FR", "PT", "IT", "PL", "ZH", "KO", "JA"]
+from app.languages import LANGUAGES  # noqa: E402
+
+_REPLY_LANGS = list(LANGUAGES)
 
 
 # Filter-tab name → the channels it shows. "All" shows everything.
@@ -251,6 +253,8 @@ class ChatOverlayGtk:
         return self._app.run(None)
 
     def set_translator(self, translator: TranslatorService, reply_lang: str) -> None:
+        if self._translator is not None and hasattr(self._translator, "cancel"):
+            self._translator.cancel()
         self._translator = translator
         self._reply_lang = reply_lang
         # Keep the reply-language dropdown in sync if it exists.
@@ -835,6 +839,10 @@ class ChatOverlayGtk:
         if status not in ("attached", "searching", "offline"):
             text = tr(f"overlay.wow.{status}")
             tip = "" if text == f"overlay.wow.{status}" else text
+        from app.chat_tools import status_label
+
+        if status_label(status):
+            label.set_label(status_label(status))
         label.set_tooltip_text(tip or None)
         return True  # keep the GLib timer running
 
@@ -935,20 +943,22 @@ class ChatOverlayGtk:
                 self._result_row.set_visible(True)
             self._reply_status.set_markup(f'<span foreground="#cccc66">{tr("overlay.reply.translating")}</span>')
         # Translate off the GTK main thread so the UI doesn't freeze.
-        threading.Thread(target=self._translate_reply_worker, args=(text,), daemon=True).start()
+        threading.Thread(
+            target=self._translate_reply_worker, args=(text, self._translator, self._reply_lang), daemon=True
+        ).start()
 
-    def _translate_reply_worker(self, text: str) -> None:
+    def _translate_reply_worker(self, text: str, client, language) -> None:
         result_text = text
         ok = False
-        if self._translator is not None:
+        if client is not None and client is self._translator:
             try:
-                res = self._translator.translate(text, self._reply_lang)
+                res = client.translate(text, language)
                 if res.success:
                     result_text = res.translated
                     ok = True
             except Exception as exc:  # noqa: BLE001
                 result_text = f"error: {exc}"
-        GLib.idle_add(self._show_reply_result, result_text, ok)
+        GLib.idle_add(lambda: self._show_reply_result(result_text, ok) if client is self._translator else False)
 
     def _on_reply_lang_changed(self, dd: Gtk.DropDown, _param: object) -> None:
         idx = dd.get_selected()

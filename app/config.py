@@ -67,6 +67,11 @@ class AppConfig:
     ocr_script: str = "auto"  # "auto" follows own_language; see app.ocr_engine.SCRIPTS
     # Wayland: lets the desktop skip its screen-share dialog on later runs.
     ocr_portal_token: str = ""
+    online: bool = False
+    share_whispers: bool = False
+    fallback: bool = False
+    reply_language: str = "EN"
+    guild_terms: dict[str, str] = field(default_factory=dict)
 
     # Languages
     ui_language: str = "RU"
@@ -173,6 +178,15 @@ class AppConfig:
                 # Ignore unknown keys (e.g. fields removed in newer versions)
                 # instead of crashing cls(**...) with a TypeError.
                 defaults.update({k: v for k, v in data.items() if k in defaults})
+                from app.party import validate_terms
+
+                try:
+                    defaults["guild_terms"] = validate_terms(defaults["guild_terms"])
+                except ValueError:
+                    logger.warning("Ignoring invalid guild glossary")
+                    defaults["guild_terms"] = {}
+                for option in ("online", "share_whispers", "fallback"):
+                    defaults[option] = defaults[option] is True
                 return cls(**defaults)
             except FileNotFoundError:
                 continue

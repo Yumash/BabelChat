@@ -98,10 +98,18 @@ def build_source_page(wizard) -> QWidget:
         OcrRegion.from_dict(config.ocr_region),
         config.ocr_portal_token,
         # The language page comes later but is already built.
-        script_for_test=lambda: script_for_language(wizard._own_lang.currentData()),
+        script=config.ocr_script,
+        script_for_test=lambda: (
+            script_for_language(tr.get_language() if wizard.first_run else wizard._own_lang.currentData())
+            if wizard._capture.script == "auto"
+            else wizard._capture.script
+        ),
     )
     wizard._capture.source_changed.connect(wizard._on_source_changed)
     layout.addWidget(wizard._capture)
+    from app.privacy_qt import Privacy
+
+    wizard._privacy = Privacy(layout, config)
     layout.addStretch()
     return page
 

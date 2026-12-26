@@ -126,6 +126,41 @@ def test_the_summary_names_the_source_and_the_area(qapp, config) -> None:
     assert tr("wizard.source.area_set") in wizard._summary_label.text()
 
 
+def test_russian_wizard_does_not_skip_english_chat(qapp, config):
+    from lingua import Language
+
+    from app.detector import ChatLanguageDetector
+    from app.main import _build_pipeline_config
+
+    tr.set_language("RU")
+    config.own_language = config.target_language = "EN"
+    wizard = SetupWizard(config, first_run=True)
+    _walk(wizard)
+    wizard._finish()
+    cfg = _build_pipeline_config(config)
+    assert cfg.target_lang == "RU"
+    detector = ChatLanguageDetector(own_language=cfg.own_language)
+    assert detector.detect("Please wait for the healer before you start the fight") == Language.ENGLISH
+
+
+def test_language_choice_survives_back_and_interface_restart(qapp, config):
+    wizard = SetupWizard(config, first_run=True)
+    _walk(wizard)
+    wizard._go_back()
+    assert wizard._own_lang.currentData() == wizard._target_lang.currentData() == "EN"
+    wizard._own_lang.setCurrentIndex(wizard._own_lang.findData("DE"))
+    wizard._target_lang.setCurrentIndex(wizard._target_lang.findData("FR"))
+    wizard._go_back()
+    wizard._go_next()
+    while wizard._stack.currentIndex() != PAGE_WELCOME:
+        wizard._go_back()
+    wizard._ui_lang_combo.setCurrentIndex(wizard._ui_lang_combo.findData("RU"))
+    restarted = SetupWizard(wizard.get_config(), first_run=wizard.first_run)
+    _walk(restarted)
+    restarted._finish()
+    assert (config.own_language, config.target_language) == ("DE", "FR")
+
+
 def test_finishing_saves_the_source_and_the_area(qapp, config) -> None:
     wizard = SetupWizard(config)
     wizard._capture._picked(_REGION)

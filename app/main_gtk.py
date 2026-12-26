@@ -17,49 +17,16 @@ import os
 import sys
 
 from dotenv import load_dotenv
-from lingua import Language
 
 from app import debug_log
-from app.config import AppConfig, capture_fields, enabled_channels, resolve_chatlog_path, saved_config_exists
+from app.config import AppConfig, saved_config_exists
 from app.i18n import startup_ui_language, tr
 from app.overlay_gtk import ChatOverlayGtk
-from app.pipeline import PipelineConfig, TranslationPipeline
+from app.pipeline import TranslationPipeline
+from app.runtime import ReplyClient, _build_pipeline_config
 from app.settings_gtk import SettingsWindowGtk
-from app.translator import TranslatorService, any_configured
+from app.translator import any_configured
 from app.tray_sni import MenuItem, TrayIcon
-
-_LANG_CODE_TO_LINGUA: dict[str, Language] = {
-    "EN": Language.ENGLISH,
-    "RU": Language.RUSSIAN,
-    "ES": Language.SPANISH,
-    "DE": Language.GERMAN,
-    "FR": Language.FRENCH,
-    "PT": Language.PORTUGUESE,
-    "IT": Language.ITALIAN,
-    "PL": Language.POLISH,
-    "ZH": Language.CHINESE,
-    "KO": Language.KOREAN,
-    "JA": Language.JAPANESE,
-}
-
-
-def _build_pipeline_config(config: AppConfig, on_token=None) -> PipelineConfig:
-    chatlog = resolve_chatlog_path(config)
-    own_lang = _LANG_CODE_TO_LINGUA.get(config.own_language, Language.ENGLISH)
-
-    channels = enabled_channels(config)
-
-    return PipelineConfig(
-        chatlog_path=chatlog,
-        providers=config.providers,
-        translator_priority=config.translator_priority,
-        target_lang=config.target_language,
-        own_language=own_lang,
-        enabled_channels=channels,
-        skip_own_messages=config.skip_own_messages,
-        translation_enabled=config.translation_enabled_default,
-        **capture_fields(config, on_token),
-    )
 
 
 def main() -> int:
@@ -85,10 +52,13 @@ def main() -> int:
 
     # First run: no config file yet, or no translation API configured →
     # run the setup wizard (its own blocking GTK loop) before normal startup.
+    if not config_exists:
+        config.translator_priority = "mymemory"
+        config.own_language = config.target_language = tr.get_language()
     if not config_exists or not any_configured(config.providers):
         from app.setup_wizard_gtk import run_setup_wizard
 
-        config = run_setup_wizard(config)
+        config = run_setup_wizard(config, first_run=not config_exists)
         if config is None:  # user closed the wizard without finishing
             return 0
 
@@ -99,8 +69,8 @@ def main() -> int:
     overlay = ChatOverlayGtk(config)
 
     # Reply translator (outgoing): default EN unless own language is EN.
-    reply_translator = TranslatorService.from_config(config)
-    reply_lang = "EN" if config.own_language != "EN" else config.target_language
+    reply_translator = ReplyClient(config)
+    reply_lang = config.reply_language
     overlay.set_translator(reply_translator, reply_lang)
 
     tray = None  # created below; referenced by _quit
@@ -162,14 +132,14 @@ def main() -> int:
             pipeline.update_config(_build_pipeline_config(updated, _remember_portal_token))
             # Rebuild the reply translator so API key/priority changes take
             # effect without a restart.
-            new_translator = TranslatorService.from_config(updated)
-            new_reply_lang = "EN" if updated.own_language != "EN" else updated.target_language
+            new_translator = ReplyClient(updated)
+            new_reply_lang = updated.reply_language
             overlay.set_translator(new_translator, new_reply_lang)
             # Restyle the overlay live (opacity/font) without a restart.
             overlay.apply_appearance()
             logging.info("settings applied live")
 
-        win = SettingsWindowGtk(config, on_saved=_on_saved, app=overlay._app)
+        win = SettingsWindowGtk(config, on_saved=_on_saved, app=overlay._app, pipeline=pipeline)
         settings_win["ref"] = win
 
         def _on_close(_w: object) -> bool:
@@ -184,6 +154,7 @@ def main() -> int:
     # ── system tray (StatusNotifierItem) ─────────────────────────────────
     def _icon_path() -> str | None:
         import sys as _sys
+
         base = getattr(_sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         path = os.path.join(base, "assets", "icon.png")
         return path if os.path.exists(path) else None
@@ -218,8 +189,13 @@ def main() -> int:
             on_secondary_activate=_tray_toggle_tr,
             items=[
                 MenuItem("overlay", _overlay_item_label(), _tray_toggle_overlay),
-                MenuItem("tr", tr("tray.toggle_translation"), _tray_toggle_tr, checkable=True,
-                         checked=bool(config.translation_enabled_default)),
+                MenuItem(
+                    "tr",
+                    tr("tray.toggle_translation"),
+                    _tray_toggle_tr,
+                    checkable=True,
+                    checked=bool(config.translation_enabled_default),
+                ),
                 MenuItem("settings", tr("tray.settings"), _open_settings),
                 MenuItem(),  # separator
                 MenuItem("quit", tr("tray.quit"), _quit),
@@ -227,14 +203,6 @@ def main() -> int:
         )
     except Exception:  # noqa: BLE001 — tray is optional; never block startup
         logging.exception("tray icon unavailable (continuing without it)")
-
-    # Show recent history on launch (same as the PyQt frontend). These queue in
-    # the overlay's pending list and render once the window is built.
-    try:
-        for hist_msg in pipeline.load_history(50):
-            overlay.deliver_message(hist_msg)
-    except Exception:  # noqa: BLE001
-        logging.exception("history load failed (continuing without it)")
 
     pipeline.start()
     try:

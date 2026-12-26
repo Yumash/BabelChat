@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -77,6 +78,7 @@ class OcrSettings:
     interval: float = 1.0
     engine: str = "auto"
     restore_token: str = ""
+    strict_screen: bool = False
 
 
 def _pause_after_read(interval: float, took: float) -> float:
@@ -104,9 +106,13 @@ def _signature(frame: np.ndarray) -> np.ndarray:
     height, width = grey.shape
     rows = max(1, min(_GRID_ROWS, height))
     columns = max(1, min(_GRID_COLUMNS, width))
-    cell_h, cell_w = height // rows, width // columns
-    cropped = grey[: cell_h * rows, : cell_w * columns]
-    return cropped.reshape(rows, cell_h, columns, cell_w).mean(axis=(1, 3))
+    # Distribute the remainder across cells. The newest line often sits
+    # against the bottom edge, where trimming to a multiple lost it entirely.
+    y = np.arange(rows + 1) * height // rows
+    x = np.arange(columns + 1) * width // columns
+    strips = np.add.reduceat(grey, y[:-1], axis=0)
+    sums = np.add.reduceat(strips, x[:-1], axis=1)
+    return sums / np.outer(np.diff(y), np.diff(x)).astype(np.float32)
 
 
 def _changed(a: np.ndarray, b: np.ndarray) -> bool:
@@ -297,11 +303,24 @@ class OcrChatWatcher:
                         pause(_RETRY_SECONDS)
                         continue
                     differ.reset()
+                    last_sig = None
 
                 started = time.monotonic()
                 try:
-                    frame = capture.grab(region)
+                    if settings.strict_screen and sys.platform == "win32":
+                        frame = capture.grab(region, guarded=True)
+                    else:
+                        frame = capture.grab(region)
+                    self._clear_problem("ocr_paused")
+                except PermissionError:
+                    self._attached = False
+                    self._set_problem("ocr_paused")
+                    self._last_lines = []
+                    last_sig = None
+                    pause(settings.interval)
+                    continue
                 except Exception:  # noqa: BLE001 - a lost display must not kill the thread
+                    self._set_problem("ocr_capture")
                     logger.exception("OCR capture failed; will retry")
                     frame = None
                     with contextlib.suppress(Exception):
@@ -314,6 +333,7 @@ class OcrChatWatcher:
                     continue
 
                 self._attached = True
+                self._clear_problem("ocr_capture")
                 sig = _signature(frame)
 
                 if float(sig.max()) < 3.0:
@@ -340,9 +360,12 @@ class OcrChatWatcher:
                     pause(settings.interval)
                     continue
 
+                if settings is not self._settings or self._stop.is_set():
+                    last_sig = None
+                    continue
                 lines = boxes_to_lines(boxes)
                 self._last_lines = lines
-                entries = frame_from_lines(lines)
+                entries = frame_from_lines(lines, join_wrapped=not settings.strict_screen)
                 if not first_read_logged:
                     # Counts only: the console is where a report gets pasted from,
                     # and the chat itself stays out of it (see debug_log).

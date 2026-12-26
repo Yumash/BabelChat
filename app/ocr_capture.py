@@ -1,23 +1,4 @@
-"""Screen capture for the OCR chat source.
-
-This source reads pixels and nothing else: it never touches the game process.
-How pixels may be obtained depends entirely on the platform, so there is one
-small interface and a backend per situation:
-
-    Windows, X11 session   MssCapture     direct screen grab
-    Wayland, wlroots       GrimCapture    `grim` (wlr-screencopy)
-    Wayland, anything else PortalCapture  xdg-desktop-portal ScreenCast + PipeWire
-
-Wayland deliberately forbids silent screen capture, so the portal path shows the
-desktop's own "share your screen" dialog once and remembers the answer with a
-restore token. That is also the honest description of what the app is doing: the
-user explicitly grants it a view of one screen.
-
-A region is stored as fractions of its monitor, so it survives a change of
-resolution or scaling. The one exception is `abs`, the region in global logical
-coordinates, which `grim` needs because it addresses the compositor's whole
-layout rather than a single output.
-"""
+"""Capture a user-selected region with MSS, grim or the Wayland screen portal."""
 
 from __future__ import annotations
 
@@ -157,10 +138,20 @@ class MssCapture:
                 return same_size[min(max(region.monitor, 0), len(same_size) - 1)]
         return monitors[region.monitor] if 0 <= region.monitor < len(monitors) else monitors[0]
 
-    def grab(self, region: OcrRegion) -> np.ndarray | None:
+    def grab(self, region: OcrRegion, *, guarded: bool = False) -> np.ndarray | None:
         if self._sct is None:
             return None
+        if guarded or (sys.platform != "win32" and region.px):
+            # MSS caches monitor enumeration for the lifetime of an instance.
+            self.stop()
+            self.start()
         monitors = self._sct.monitors[1:] or [self._sct.monitors[0]]
+        if region.px:
+            matching = [m for m in monitors if (m["width"], m["height"]) == tuple(region.px)]
+            if not 0 <= region.monitor < len(matching):
+                raise CaptureUnavailable("Display changed. Select the chat area again.")
+        elif not 0 <= region.monitor < len(monitors):
+            raise CaptureUnavailable("Display unavailable")
         mon = self._monitor_for(region, monitors)
         box = {
             "left": mon["left"] + int(region.x * mon["width"]),
@@ -168,7 +159,16 @@ class MssCapture:
             "width": max(1, int(region.w * mon["width"])),
             "height": max(1, int(region.h * mon["height"])),
         }
+        if guarded:
+            from app.screen_guard import game_window
+
+            hwnd = game_window(box)
+            if not hwnd:
+                raise PermissionError("WoW is not in front")
         shot = self._sct.grab(box)
+        if guarded and game_window(box) != hwnd:
+            raise PermissionError("Window changed")
+
         bgra = np.frombuffer(shot.bgra, dtype=np.uint8).reshape(shot.height, shot.width, 4)
         return np.ascontiguousarray(bgra[:, :, 2::-1])  # BGRA -> RGB
 
@@ -195,7 +195,9 @@ class GrimCapture:
         try:
             proc = subprocess.run(
                 ["grim", "-g", f"{x},{y} {w}x{h}", "-t", "png", "-"],
-                capture_output=True, timeout=5, check=False,
+                capture_output=True,
+                timeout=5,
+                check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
             return None
@@ -254,14 +256,26 @@ class PortalCapture:
 
         # Subscribe BEFORE calling: the response can arrive before the call returns.
         sub = self._bus.signal_subscribe(
-            _PORTAL, "org.freedesktop.portal.Request", "Response", path, None,
-            Gio.DBusSignalFlags.NONE, on_response,
+            _PORTAL,
+            "org.freedesktop.portal.Request",
+            "Response",
+            path,
+            None,
+            Gio.DBusSignalFlags.NONE,
+            on_response,
         )
         try:
             options = {"handle_token": GLib.Variant("s", token)}
             self._bus.call_sync(
-                _PORTAL, _PORTAL_PATH, _SCREENCAST, method, build(options),
-                GLib.VariantType("(o)"), Gio.DBusCallFlags.NONE, -1, None,
+                _PORTAL,
+                _PORTAL_PATH,
+                _SCREENCAST,
+                method,
+                build(options),
+                GLib.VariantType("(o)"),
+                Gio.DBusCallFlags.NONE,
+                -1,
+                None,
             )
             deadline = time.monotonic() + timeout
             while "value" not in answer:
@@ -303,7 +317,8 @@ class PortalCapture:
             sess_token = f"babelchatsession{os.getpid()}"
 
             results = self._request(
-                ctx, "CreateSession",
+                ctx,
+                "CreateSession",
                 lambda o: GLib.Variant("(a{sv})", ({**o, "session_handle_token": GLib.Variant("s", sess_token)},)),
             )
             self._session = results["session_handle"]
@@ -311,10 +326,10 @@ class PortalCapture:
             def select(options: dict) -> GLib.Variant:
                 options = {
                     **options,
-                    "types": GLib.Variant("u", 1),          # whole monitors
+                    "types": GLib.Variant("u", 1),  # whole monitors
                     "multiple": GLib.Variant("b", False),
-                    "cursor_mode": GLib.Variant("u", 1),    # no cursor in the frames
-                    "persist_mode": GLib.Variant("u", 2),   # remember until revoked
+                    "cursor_mode": GLib.Variant("u", 1),  # no cursor in the frames
+                    "persist_mode": GLib.Variant("u", 2),  # remember until revoked
                 }
                 if self._restore_token:
                     options["restore_token"] = GLib.Variant("s", self._restore_token)
@@ -322,7 +337,9 @@ class PortalCapture:
 
             self._request(ctx, "SelectSources", select)
             started = self._request(
-                ctx, "Start", lambda o: GLib.Variant("(osa{sv})", (self._session, "", o)),
+                ctx,
+                "Start",
+                lambda o: GLib.Variant("(osa{sv})", (self._session, "", o)),
             )
             streams = started.get("streams") or []
             if not streams:
@@ -336,9 +353,16 @@ class PortalCapture:
                     self._on_token(token)
 
             reply, fd_list = self._bus.call_with_unix_fd_list_sync(
-                _PORTAL, _PORTAL_PATH, _SCREENCAST, "OpenPipeWireRemote",
+                _PORTAL,
+                _PORTAL_PATH,
+                _SCREENCAST,
+                "OpenPipeWireRemote",
                 GLib.Variant("(oa{sv})", (self._session, {})),
-                GLib.VariantType("(h)"), Gio.DBusCallFlags.NONE, -1, None, None,
+                GLib.VariantType("(h)"),
+                Gio.DBusCallFlags.NONE,
+                -1,
+                None,
+                None,
             )
             self._fd = fd_list.get(reply.unpack()[0])
         finally:
@@ -421,8 +445,15 @@ class PortalCapture:
                 from gi.repository import Gio
 
                 self._bus.call_sync(
-                    _PORTAL, self._session, "org.freedesktop.portal.Session", "Close",
-                    None, None, Gio.DBusCallFlags.NONE, 2000, None,
+                    _PORTAL,
+                    self._session,
+                    "org.freedesktop.portal.Session",
+                    "Close",
+                    None,
+                    None,
+                    Gio.DBusCallFlags.NONE,
+                    2000,
+                    None,
                 )
             except Exception:  # noqa: BLE001
                 pass

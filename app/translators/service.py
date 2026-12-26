@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from threading import Event
 
 from app.translators import base
 from app.translators.base import (
@@ -14,7 +15,6 @@ from app.translators.base import (
 )
 
 logger = logging.getLogger(__name__)
-
 
 
 class TranslatorService:
@@ -29,9 +29,16 @@ class TranslatorService:
         self,
         providers: dict[str, dict[str, str]] | None = None,
         priority: str = "",
+        *,
+        online: bool = True,
+        fallback: bool = True,
     ) -> None:
         self._backends: dict[str, TranslatorBackend] = {}
+        self._cancelled = Event()
         self._priority = priority
+        self._fallback = fallback
+        if not online:
+            return
 
         # A provider that needs no account is available whether or not the
         # config mentions it. Requiring an entry meant a user upgrading from a
@@ -68,7 +75,12 @@ class TranslatorService:
     @classmethod
     def from_config(cls, config) -> TranslatorService:
         """Build from an AppConfig — the one place that knows the config shape."""
-        return cls(providers=config.providers, priority=config.translator_priority)
+        return cls(
+            providers=config.providers,
+            priority=config.translator_priority,
+            online=getattr(config, "online", True) is True,
+            fallback=getattr(config, "fallback", True) is True,
+        )
 
     @property
     def has_backend(self) -> bool:
@@ -77,7 +89,17 @@ class TranslatorService:
     @property
     def active_ids(self) -> tuple[str, ...]:
         """Provider ids in the order they will be tried."""
+        if not self._fallback:
+            return (self._priority,) if self._priority in self._backends else ()
         return tuple(base.resolve_order(self._priority, self._backends))
+
+    @property
+    def cancelled(self):
+        return self._cancelled.is_set()
+
+    def cancel(self):
+        """Do not start any more backend calls after settings change."""
+        self._cancelled.set()
 
     def translate(
         self,
@@ -96,6 +118,8 @@ class TranslatorService:
         result: TranslationResult | None = None
         refusal: TranslationResult | None = None
         for provider_id in chain:
+            if self._cancelled.is_set():
+                return failed(text, target_lang, source_lang, FAILURE.NO_BACKEND)
             result = self._backends[provider_id].translate(text, target_lang, source_lang)
             if result.success:
                 return result

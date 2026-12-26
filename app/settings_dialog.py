@@ -92,6 +92,7 @@ class SettingsDialog(QDialog):
         config: AppConfig,
         parent: QWidget | None = None,
         clear_cache: Callable[[], int] | None = None,
+        pipeline=None,
     ) -> None:
         super().__init__(parent)
         self._config = config
@@ -112,6 +113,10 @@ class SettingsDialog(QDialog):
         tabs.addTab(scrollable(self._create_overlay_tab()), tr("settings.tab.overlay"))
         tabs.addTab(scrollable(self._create_hotkeys_tab()), tr("settings.tab.hotkeys"))
         tabs.addTab(scrollable(self._create_about_tab()), tr("settings.tab.about"))
+        if pipeline is not None:
+            from app.history_qt import History
+
+            tabs.addTab(scrollable(History(pipeline, config)), tr("chat.tools"))
         layout.addWidget(tabs)
 
         # Buttons
@@ -240,6 +245,9 @@ class SettingsDialog(QDialog):
             script=self._config.ocr_script,
         )
         layout.addWidget(self._capture)
+        from app.privacy_qt import Privacy
+
+        self._privacy = Privacy(layout, self._config)
         return group
 
     def _show_channels_for(self, source: str) -> None:
@@ -429,6 +437,7 @@ class SettingsDialog(QDialog):
         self._config.ocr_region = region.to_dict() if region else {}
         self._config.ocr_portal_token = self._capture.portal_token
         self._config.ocr_interval = self._capture.interval
+        self._privacy.apply(self._config)
         self._config.ocr_script = self._capture.script
         self._config.ui_language = self._ui_lang.currentData()
         self._config.own_language = self._own_lang.currentData()

@@ -8,6 +8,28 @@ ship under the same number.
 
 ---
 
+## [3.5.0-alpha.5] — 2026-12-27
+
+> **UNVERIFIED IN GAME / НЕ ПРОВЕРЕНО В ИГРЕ.** Experimental build. No live acceptance on Retail or Forever, no hands-on Windows setup, Linux desktop or live translation-service validation. [Русское описание](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/CHANGELOG_ru.md) · [Quick start](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/docs/user/quickstart.md).
+
+### Before you start
+
+**Online translation is off by default, including upgrades.** To translate full sentences, enable it under the chat source in Settings and choose a working provider. MyMemory works without an account when the source language is known. Recognised whispers and automatic fallback each require separate permission. Keep the overlay, notifications and private chat outside the selected area. Windows checks the foreground game and samples the region for overlap. Linux has no automatic focus check. OCR can misidentify text.
+
+### Changes
+
+- Choose a recognition script in setup. The first run uses the selected interface language for both the language you understand and the translation target. Back navigation preserves edits. Existing profiles keep their choices.
+- Provider, key and reply-language changes apply without restarting. Work queued for the previous client is discarded. Requests already sent cannot be recalled.
+- The screen comparison includes the last rows and columns. Numbered commands such as `pull boss 1` and `pull boss 2` can appear in the same tick. The live reader skips unlabelled continuations to reduce accidental sharing. It no longer substitutes the chat log.
+- Added local English combat calls for Russian and Spanish, a JSON guild dictionary, and clipboard replies in English, Russian and Spanish. No automatic posting to WoW.
+- Open **Settings → Chat history** to search the last 100 messages, copy originals, retry with an explicitly chosen provider, edit terms and inspect five-minute counters. History is session-only. The translation cache is separate.
+
+### Test limits
+
+On 20 synthetic images the supplied Latin and East Slavic models delivered 12 expected messages with no duplicates. Some small-font runs exceeded 1.5 seconds of processing. Real raid throughput, duplicate rates, window detection and multi-monitor behaviour remain unverified. Please test with non-sensitive chat.
+
+---
+
 ## [3.5.0-alpha.4] — 2026-12-22
 
 > **Test build.** This prerelease incorporates feedback from a Retail raid.

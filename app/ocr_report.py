@@ -46,4 +46,9 @@ def format_report(report: ReadReport) -> str:
         label = channel.value if channel else entry.msg.token
         fields = {"channel": label, "author": entry.msg.author, "text": _clip(entry.msg.text)}
         rows.append(tr("wizard.source.test_row_ok", **fields))
+        from app.party import command
+
+        preview = command(entry.msg.text, tr.get_language())
+        if preview:
+            rows.append("→ " + preview)
     return "\n".join(rows)

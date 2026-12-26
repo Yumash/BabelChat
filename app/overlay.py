@@ -263,6 +263,8 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
 
     def _toggle_translation(self) -> None:
         self._translation_enabled = not self._translation_enabled
+        if hasattr(self, "on_translation_toggle"):
+            self.on_translation_toggle(self._translation_enabled)
         if self._translation_enabled:
             self._toggle_btn.setText(tr("overlay.badge.on"))
             self._toggle_btn.setStyleSheet(
@@ -372,7 +374,9 @@ class ChatOverlay(ReplyPanelMixin, FramelessDragResizeMixin, QWidget):
             return
         status = self._wow_checker()
         label, colour, explanation = self._WOW_STATES.get(status, ("WoW: \u2716", "#FF6B6B", "overlay.wow.unknown"))
-        self._wow_status.setText(label)
+        from app.chat_tools import status_label
+
+        self._wow_status.setText(status_label(status) or label)
         self._wow_status.setStyleSheet(f"color: {colour}; font-size: 9px; padding: 0 4px;")
         self._wow_status.setToolTip(tr(explanation, e=status) if explanation else "")
 

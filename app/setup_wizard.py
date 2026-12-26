@@ -28,8 +28,6 @@ from app.settings_dialog import (
     WOW_THEME_STYLESHEET,
     _create_dialog_icon,
 )
-from app.translators import all_providers
-from app.translators import get as provider_get
 from app.wizard_pages_qt import build_ready_page, build_source_page, build_welcome_page
 from app.wizard_style import GOLD_BTN_STYLE as _GOLD_BTN_STYLE
 
@@ -47,9 +45,10 @@ TOTAL_PAGES = 6
 class SetupWizard(QDialog):
     """First-run setup wizard with WoW-themed dark UI."""
 
-    def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
+    def __init__(self, config: AppConfig, parent: QWidget | None = None, *, first_run: bool = False) -> None:
         super().__init__(parent)
         self._config = config
+        self.first_run = first_run
         self.setWindowTitle(tr("wizard.title"))
         self.setWindowIcon(_create_dialog_icon())
         # Small enough for any screen; the pages scroll.
@@ -176,15 +175,12 @@ class SetupWizard(QDialog):
         if lang and lang != tr.get_language():
             tr.set_language(lang)
             self._config.ui_language = lang
-            # Everything typed so far goes into the config first. Restarting is
-            # how this wizard changes language, and the new one builds its
-            # fields from the config — so anything not written here is simply
-            # gone: an API key pasted on page two, the WoW path browsed for on
-            # page three. Same two calls _finish makes, for the same reason.
+            # Preserve the draft in memory while main rebuilds the wizard.
             self._provider_group.apply_to(self._config)
             self._config.wow_path = self._wow_path_input.text().strip()
             self._apply_capture_to(self._config)
-            # Signal main to restart wizard with new language
+            self._config.own_language = self._own_lang.currentData()
+            self._config.target_language = self._target_lang.currentData()
             self._restart_requested = True
             self.done(2)  # Custom result code: restart
 
@@ -200,9 +196,7 @@ class SetupWizard(QDialog):
 
         layout.addSpacing(4)
 
-        explain = QLabel(
-            tr("wizard.api.explain")
-        )
+        explain = QLabel(tr("wizard.api.explain"))
         explain.setStyleSheet("color: #ccc; font-size: 12px;")
         explain.setWordWrap(True)
         layout.addWidget(explain)
@@ -214,7 +208,6 @@ class SetupWizard(QDialog):
 
         layout.addStretch()
         return page
-
 
     def _validate_api_key(self) -> None:
         self._validate_deepl_key()
@@ -377,51 +370,32 @@ class SetupWizard(QDialog):
             self._addon_status_label.setStyleSheet("color: #FF4040; font-weight: bold;")
 
     def _update_summary(self) -> None:
-        """Summarise what the wizard is about to save.
-
-        This read three widgets that stopped existing when the provider page
-        became registry-driven, and it runs on entering the Ready page — so the
-        wizard raised before `_finish` could ever be reached, and `_finish` is
-        the only place that saves the entered credentials. On a fresh install
-        the wizard always opens, so nothing could be configured through it at
-        all. It now asks the registry, like everything else does.
-        """
+        """Summarise the selected services without disclosing credentials."""
         own = LANGUAGES.get(self._own_lang.currentData(), "?")
         target = LANGUAGES.get(self._target_lang.currentData(), "?")
         wow = self._wow_path_input.text() or tr("wizard.ready.not_configured")
 
-        configured = []
-        for spec in all_providers():
-            values = self._provider_group.values_for(spec.id)
-            if not spec.is_configured(values):
-                continue
-            # Show that a key is set without showing the key: a summary screen
-            # is the kind of thing people screenshot.
-            secret = next((values.get(f.key, "") for f in spec.fields if f.secret), "")
-            suffix = f" (****{secret[-4:]})" if len(secret) >= 4 else ""
-            configured.append(f"{spec.display_name}{suffix}")
+        from app.chat_tools import backend_summary
 
-        backend_str = ", ".join(configured) if configured else tr("wizard.ready.not_configured")
-
-        preferred = ""
-        if len(configured) > 1:
-            spec = provider_get(self._provider_group.preferred_id())
-            if spec is not None:
-                preferred = f"<br><b>{tr('settings.api.preferred')}</b> {spec.display_name}"
-
+        backend_str = backend_summary(
+            self._privacy.fields["online"].isChecked(),
+            self._privacy.fields["fallback"].isChecked(),
+            self._provider_group.preferred_id(),
+            self._provider_group.values_for,
+        )
         if self._capture.source == "ocr":
             state = tr("wizard.source.area_set" if self._capture.region else "wizard.source.area_none")
-            source_rows = (
-                f"{tr('wizard.summary.source_ocr')}<br>{tr('wizard.summary.area', state=state)}<br>"
-            )
+            source_rows = f"{tr('wizard.summary.source_ocr')}<br>{tr('wizard.summary.area', state=state)}<br>"
             self._addon_group.setVisible(False)
         else:
             source_rows = f"{tr('wizard.summary.source_memory')}<br><b>{tr('wizard.ready.wow_path')}</b> {wow}<br>"
             self._addon_group.setVisible(True)
 
+        from app.chat_tools import example
+
         self._summary_label.setText(
-            f"<b>{tr('wizard.ready.translation')}</b> {backend_str}{preferred}<br>"
-            f"{source_rows}"
+            f"<b>{tr('wizard.ready.translation')}</b> {backend_str}<br>"
+            f"{source_rows}{example(self._target_lang.currentData())}<br>"
             f"<b>{tr('wizard.ready.own_lang')}</b> {own}<br>"
             f"<b>{tr('wizard.ready.target_lang')}</b> {target}"
         )
@@ -453,24 +427,13 @@ class SetupWizard(QDialog):
         if index == PAGE_WOW_PATH:
             if not self._wow_path_input.text().strip():
                 self._auto_detect_wow()
-        elif index == PAGE_LANGUAGE:
-            self._apply_language_defaults()
+        elif index == PAGE_LANGUAGE and self.first_run:
+            # Seed once, after the player has selected the interface language.
+            for field in (self._own_lang, self._target_lang):
+                field.setCurrentIndex(field.findData(tr.get_language()))
+            self.first_run = False
         elif index == PAGE_READY:
             self._update_summary()
-
-    def _apply_language_defaults(self) -> None:
-        """Set smart defaults based on UI language selection.
-
-        Russian UI → own=EN, translate to=RU (русский переводит НА русский)
-        English UI → own=RU, translate to=EN (англичанин переводит НА английский)
-        """
-        ui_lang = tr.get_language()
-        if ui_lang == "RU":
-            self._own_lang.setCurrentIndex(self._own_lang.findData("EN"))
-            self._target_lang.setCurrentIndex(self._target_lang.findData("RU"))
-        else:
-            self._own_lang.setCurrentIndex(self._own_lang.findData("RU"))
-            self._target_lang.setCurrentIndex(self._target_lang.findData("EN"))
 
     def _update_navigation(self) -> None:
         current = self._stack.currentIndex()
@@ -506,6 +469,8 @@ class SetupWizard(QDialog):
         self.accept()
 
     def _apply_capture_to(self, config: AppConfig) -> None:
+        self._privacy.apply(config)
+        config.ocr_script = self._capture.script
         config.capture_source = self._capture.source
         region = self._capture.region
         config.ocr_region = region.to_dict() if region else {}

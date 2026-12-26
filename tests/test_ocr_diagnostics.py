@@ -296,6 +296,20 @@ def _picture(lines: list[str], width: int = 760, height: int = 420) -> np.ndarra
 _FULL_CHAT = [f"[Guild] Player{i}: an ordinary chat message number {i} about nothing" for i in range(18)]
 
 
+@pytest.mark.parametrize("height,width", [(215, 500), (2, 3)])
+@pytest.mark.parametrize("edge", ["bottom", "right"])
+def test_signature_includes_last_pixel_rows_and_columns(height, width, edge):
+    frame = np.full((height, width, 3), 20, dtype=np.uint8)
+    before = ocr_reader._signature(frame)
+    if edge == "bottom":
+        frame[-1, :] = 250
+    else:
+        frame[:, -1] = 250
+    after = ocr_reader._signature(frame)
+    assert ocr_reader._changed(before, after)
+    assert not ocr_reader._changed(after, ocr_reader._signature(frame))
+
+
 def test_one_short_line_in_an_otherwise_quiet_chat_counts_as_a_change() -> None:
     from app.ocr_reader import _changed, _signature
 

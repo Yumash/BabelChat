@@ -20,11 +20,13 @@ class TranslationDelivery:
         self._worker = threading.Thread(target=self._run, name="chat-translation", daemon=True)
         self._worker.start()
 
-    def submit(self, deliver: Callable[[], None]) -> None:
+    def submit(self, deliver: Callable[[], None]) -> bool:
         try:
             self._pending.put_nowait(deliver)
+            return True
         except Full:
             logger.warning("Translation queue full; original remains visible")
+            return False
 
     def stop(self, close: Callable[[], None]) -> None:
         # A request already in the provider may still use the cache on return.

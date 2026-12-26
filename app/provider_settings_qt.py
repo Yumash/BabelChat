@@ -119,8 +119,7 @@ class _ProviderRow:
 
         if spec.guide:
             guide = QLabel(
-                f'<a href="{spec.guide}" style="color: #FFD200; font-size: 11px;">'
-                f"{tr('provider.guide')}</a>"
+                f'<a href="{spec.guide}" style="color: #FFD200; font-size: 11px;">{tr("provider.guide")}</a>'
             )
             guide.setOpenExternalLinks(True)
             guide.setStyleSheet("font-size: 11px;")
@@ -167,8 +166,7 @@ class _ProviderRow:
                 row.addWidget(self.validate_button)
                 if field.help_url:
                     link = QLabel(
-                        f'<a href="{field.help_url}" style="color: #FFD200; font-size: 11px;">'
-                        f"{field.help_text()}</a>"
+                        f'<a href="{field.help_url}" style="color: #FFD200; font-size: 11px;">{field.help_text()}</a>'
                     )
                     link.setOpenExternalLinks(True)
                     row.addWidget(link)
@@ -230,6 +228,7 @@ class ProviderSettingsGroup(QGroupBox):
 
         note = QLabel(tr("settings.api.preferred_note"))
         note.setStyleSheet(_NOTE_STYLE)
+        note.setWordWrap(True)
         row.addWidget(note)
         row.addStretch()
         return row

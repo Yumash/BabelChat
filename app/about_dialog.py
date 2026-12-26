@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
 
 from app.i18n import tr
 
-VERSION = "3.5.0-alpha.4"
+VERSION = "3.5.0-alpha.5"
 
 ABOUT_STYLESHEET = """
 QDialog {

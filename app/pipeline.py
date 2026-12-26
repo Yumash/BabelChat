@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,7 @@ from app.cache import DEFAULT_DB_PATH, TranslationCache
 from app.dedup import SCREEN_REPEAT_WINDOW, DeduplicationBuffer
 from app.detector import ChatLanguageDetector
 from app.parser import Channel, parse_line
+from app.session_chat import SessionChat
 from app.text_utils import clean_message_text
 from app.translation_delivery import TranslationDelivery
 from app.translation_stage import TranslatedMessage, run_translation
@@ -57,6 +59,11 @@ class PipelineConfig:
     db_path: str = field(default_factory=lambda: DEFAULT_DB_PATH)
     # Product path is always "ocr" (decision #21). "memory" is coerced away.
     capture_source: str = "ocr"
+    online: bool = True
+    fallback: bool = True
+    share_whispers: bool = True
+    strict_screen: bool = False
+    guild_terms: dict[str, str] = field(default_factory=dict)
     ocr_region: dict = field(default_factory=dict)
     ocr_interval: float = 1.0
     ocr_script: str = "default"  # concrete script; the entry points resolve "auto"
@@ -77,14 +84,19 @@ class TranslationPipeline:
         on_message: Callable[[TranslatedMessage], None],
     ) -> None:
         self._config = config
-        self._on_message = on_message
+        self.session = SessionChat()
+
+        def deliver(msg, elapsed=None):
+            self.session.record(msg, elapsed)
+            on_message(msg)
+
+        self._on_message = deliver
 
         self._cache = TranslationCache(db_path=config.db_path)
         self._cache.cleanup()  # remove expired entries on startup
         self._detector = ChatLanguageDetector(own_language=config.own_language)
         self._translator = TranslatorService(
-            providers=config.providers,
-            priority=config.translator_priority,
+            config.providers, config.translator_priority, online=config.online, fallback=config.fallback
         )
         self._watcher = ChatLogWatcher(config.chatlog_path, self._on_new_line)
 
@@ -107,6 +119,7 @@ class TranslationPipeline:
         self._delivery: TranslationDelivery | None = None
         # Identifies the sources built last. A line from any other source is
         # from one that has been replaced; see `_from_current_source`.
+        self._source_epoch = 0
         self._source_token: object | None = None
         self._build_source(config)
 
@@ -138,6 +151,7 @@ class TranslationPipeline:
             script=config.ocr_script,
             interval=max(0.25, float(config.ocr_interval or 1.0)),
             restore_token=config.ocr_portal_token,
+            strict_screen=config.strict_screen,
         )
 
     def _build_source(self, config: PipelineConfig) -> None:
@@ -165,16 +179,10 @@ class TranslationPipeline:
     _SCREEN_CANNOT_READ = frozenset({"ocr_no_region", "ocr_no_engine", "ocr_capture"})
 
     def _on_ocr_problem(self, problem: str) -> None:
-        """The screen source said what is wrong with it. Called from its thread.
-
-        While it cannot read at all, the chat log file stands in, so the chat
-        does not go quiet for as long as the problem lasts: a player who has
-        not chosen the chat area yet, or whose first read needs a model that
-        has not downloaded, still sees messages. The source keeps reporting
-        its problem the whole time. The moment it can read again the file is
-        stopped, because two sources delivering is every message twice.
-        """
-        if not self._started:
+        """Only legacy non-desktop callers opt into a log-file fallback."""
+        if problem and self._config.strict_screen:
+            self._source_epoch += 1
+        if not self._started or self._config.strict_screen:
             return
         wanted = problem in self._SCREEN_CANNOT_READ
         if wanted == self._watcher.is_running:
@@ -241,6 +249,13 @@ class TranslationPipeline:
             return True
         return False
 
+    def set_terms(self, terms):
+        self._config.guild_terms = dict(terms)
+
+    @property
+    def active_providers(self):
+        return self._translator.active_ids
+
     def source_status(self) -> str:
         """What the overlay's connection indicator should say about the source.
 
@@ -284,6 +299,9 @@ class TranslationPipeline:
         # user's live TL toggle (and desync the toggle button) on settings save.
         config.translation_enabled = self._config.translation_enabled
         config.capture_source = "ocr"  # decision #21: memory is not a product path
+        new_translator = TranslatorService.from_config(config)
+        self._translator.cancel()
+        self._translator = new_translator
         self._config = config
         self._detector.own_language = config.own_language
         if self._ocr_watcher is not None:
@@ -315,7 +333,7 @@ class TranslationPipeline:
 
     def _start_sources(self) -> None:
         """Run a single source, falling back to the file when needed."""
-        if self._start_source():
+        if self._start_source() or self._config.strict_screen:
             return
         self._watcher.start()
         logger.info("Pipeline started (file watcher only)")
@@ -333,6 +351,7 @@ class TranslationPipeline:
     def stop(self) -> None:
         """Stop the pipeline."""
         self._started = False
+        self._translator.cancel()
         self._stop_source(clear=False)
         self._watcher.stop()  # safe even if not started
         if self._delivery is None:
@@ -358,6 +377,7 @@ class TranslationPipeline:
         Screen messages use their own repeat window.
         """
         token = self._source_token
+        epoch = self._source_epoch
         logger.debug("New line (%d chars)", len(line))
         msg = parse_line(line)
         if msg is None:
@@ -370,9 +390,11 @@ class TranslationPipeline:
         cfg = self._config
 
         # Deduplicate: two sources may deliver the same message, late
+        self.session.count("read")
         recent = self._dedup_screen if from_screen else self._dedup
         text_key = f"{screen_clock}\n{msg.text}" if from_screen and screen_clock else msg.text
         if recent.is_duplicate((msg.author, text_key)):
+            self.session.count("duplicate")
             logger.debug("Duplicate message from %s, skipping", msg.author)
             return
         if from_screen:
@@ -419,7 +441,7 @@ class TranslationPipeline:
             return
 
         # Translation disabled — still emit message without translation
-        if not cfg.translation_enabled:
+        if not cfg.translation_enabled or (not cfg.share_whispers and msg.is_whisper):
             self._on_message(TranslatedMessage(original=msg, translation=None))
             return
 
@@ -428,6 +450,7 @@ class TranslationPipeline:
         if not cleaned_text.strip():
             return
 
+        started = time.monotonic()
         stream = run_translation(
             msg,
             cleaned_text,
@@ -438,8 +461,10 @@ class TranslationPipeline:
             msg_id=next(self._msg_id_counter),
         )
         first = next(stream)
+        if first.translation is None and not first.msg_id:
+            self.session.count("skipped")
         self._on_message(first)
-        if not first.msg_id or first.translation is not None:
+        if not cfg.online or not first.msg_id or first.translation is not None:
             return
         delivery = self._delivery
         if delivery is None:
@@ -450,7 +475,8 @@ class TranslationPipeline:
         def current() -> bool:
             return (
                 self._started
-                and (not from_screen or token is self._source_token)
+                and (not from_screen or (token is self._source_token and epoch == self._source_epoch))
+                and cfg is self._config
                 and self._config.translation_enabled
                 and self._config.target_lang == cfg.target_lang
             )
@@ -460,6 +486,7 @@ class TranslationPipeline:
                 return
             for message in stream:
                 if current():
-                    self._on_message(message)
+                    self._on_message(message, time.monotonic() - started)
 
-        delivery.submit(finish)
+        if delivery.submit(finish) is False:
+            self.session.count("full")

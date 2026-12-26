@@ -55,6 +55,7 @@ tools/*
 !tools/make_addon_icon.py
 # Run before packaging so a build works offline; the specs bundle what it fetches.
 !tools/fetch_ocr_models.py
+!tools/replay_chat.py
 
 # Rust build artifacts
 babelchat_scanner/target/

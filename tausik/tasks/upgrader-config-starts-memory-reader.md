@@ -1,7 +1,7 @@
 ---
 slug: upgrader-config-starts-memory-reader
 title: "Обновившийся с 3.4.0 получает чтение памяти игры до выбора источника: конфиг без capture_source читается как memory"
-status: planning
+status: done
 epic: null
 story: null
 complexity: medium
@@ -18,9 +18,9 @@ scope_tools: []
 assurance_profiles: []
 assurance_impact: null
 depends_on: []
-completed_at: null
-resolution: null
-resolution_reason: null
+completed_at: "2026-12-26T22:26:19Z"
+resolution: obsolete
+resolution_reason: "Устаревший сценарий возврата к удалённому reader противоречит принятому OCR-only. Миграцию в OCR проверяет tests/test_ocr_entrypoints.py."
 tracker_refs: []
 started_model_id: null
 started_model_version: null

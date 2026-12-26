@@ -118,13 +118,19 @@ class _TranslateSignals(QWidget):
 class ReplyTranslateWorker(QRunnable):
     """Runs a single translation in the thread pool."""
 
-    def __init__(self, translator: TranslatorService, text: str, target_lang: str) -> None:
+    def __init__(self, translator: TranslatorService, text: str, target_lang: str, *, clipboard=False) -> None:
         super().__init__()
         self.signals = _TranslateSignals()
         self._translator = translator
+        self._clipboard = clipboard
         self._text = text
         self._target_lang = target_lang
 
     def run(self) -> None:
-        result = self._translator.translate(self._text, target_lang=self._target_lang)
+        translate = (
+            getattr(self._translator, "clipboard", self._translator.translate)
+            if self._clipboard
+            else self._translator.translate
+        )
+        result = translate(self._text, target_lang=self._target_lang)
         self.signals.finished.emit(result.translated, result.success)

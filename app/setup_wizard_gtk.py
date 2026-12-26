@@ -34,30 +34,19 @@ from app.wizard_widgets_gtk import body_label, dropdown, dropdown_code, title_la
 #: addon and the chat log, neither of which the screen source uses, so the
 #: wizard skips it when the screen source is chosen.
 _WOW_PAGE = 3
+_LANGUAGE_PAGE = 4
 
-_LANGS = [
-    ("EN", "English"),
-    ("RU", "Русский"),
-    ("ES", "Español"),
-    ("DE", "Deutsch"),
-    ("FR", "Français"),
-    ("PT", "Português"),
-    ("IT", "Italiano"),
-    ("PL", "Polski"),
-    ("ZH", "中文"),
-    ("KO", "한국어"),
-    ("JA", "日本語"),
-]
-#: From the one table, not a fourth copy of it: a translation added there and
-#: missed here would leave the dropdown falling back to its first entry, and
-#: _finish would persist that over the language the guess had got right.
+from app.languages import LANGUAGES  # noqa: E402
+
+_LANGS = list(LANGUAGES.items())
 _UI_LANGS = list(UI_LANGUAGES.items())
 
 
 class _WizardWindow(Gtk.ApplicationWindow):
-    def __init__(self, app: Gtk.Application, config: AppConfig, result: dict) -> None:
+    def __init__(self, app: Gtk.Application, config: AppConfig, result: dict, *, first_run: bool = False) -> None:
         super().__init__(application=app, title=tr("wizard.title"))
         self._config = config
+        self._first_run = first_run
         self._result = result  # {"config": AppConfig|None}
         self.set_default_size(520, 480)
 
@@ -89,7 +78,10 @@ class _WizardWindow(Gtk.ApplicationWindow):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         for m in ("set_margin_top", "set_margin_bottom", "set_margin_start", "set_margin_end"):
             getattr(root, m)(16)
-        root.append(self._stack)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+        scroll.set_child(self._stack)
+        root.append(scroll)
         root.append(nav)
         self.set_child(root)
         self._sync_nav()
@@ -162,6 +154,8 @@ class _WizardWindow(Gtk.ApplicationWindow):
         if code == tr.get_language():
             return
         tr.set_language(code)
+        self._privacy.apply(self._config)
+        self._config.ocr_script = self._capture.script
         self._config.ui_language = code
         # Rebuild so every page (including this one) re-renders in the new
         # language immediately, instead of only taking effect next launch.
@@ -181,6 +175,10 @@ class _WizardWindow(Gtk.ApplicationWindow):
         active = self._active_pages()
         position = active.index(self._index) if self._index in active else 0
         self._index = active[max(0, min(len(active) - 1, position + delta))]
+        if self._index == _LANGUAGE_PAGE and self._first_run:
+            for field in (self._own_lang, self._target_lang):
+                self._set_dd_code(field, tr.get_language())
+            self._first_run = False
         self._stack.set_visible_child(self._pages[self._index])
         self._sync_nav()
 
@@ -241,19 +239,26 @@ class _WizardWindow(Gtk.ApplicationWindow):
         def token_changed(token: str) -> None:
             self._portal_token = token
 
-        box.append(
-            CaptureSourceWidget(
-                self,
-                self._source,
-                self._region,
-                self._portal_token,
-                # The language page comes later but is already built.
-                script_for_test=lambda: script_for_language(dropdown_code(self._own_lang)),
-                on_source=source_changed,
-                on_region=region_changed,
-                on_token=token_changed,
-            )
+        self._capture = CaptureSourceWidget(
+            self,
+            self._source,
+            self._region,
+            self._portal_token,
+            # The language page comes later but is already built.
+            script=self._config.ocr_script,
+            script_for_test=lambda: (
+                script_for_language(tr.get_language() if self._first_run else dropdown_code(self._own_lang))
+                if self._capture.script == "auto"
+                else self._capture.script
+            ),
+            on_source=source_changed,
+            on_region=region_changed,
+            on_token=token_changed,
         )
+        box.append(self._capture)
+        from app.privacy_gtk import Privacy
+
+        self._privacy = Privacy(box, self._config)
         return box
 
     def _page_api(self) -> Gtk.Widget:
@@ -360,8 +365,14 @@ class _WizardWindow(Gtk.ApplicationWindow):
         return {key: entry.get_text().strip() for key, entry in self._provider_entries[provider_id].items()}
 
     def _refresh_summary(self) -> None:
-        configured = [spec.display_name for spec in all_providers() if spec.is_configured(self._entered(spec.id))]
-        translation = GLib.markup_escape_text(", ".join(configured) or tr("wizard.ready.not_configured"))
+        from app.chat_tools import backend_summary
+
+        translation = backend_summary(
+            self._privacy.fields["online"].get_active(),
+            self._privacy.fields["fallback"].get_active(),
+            dropdown_code(self._priority),
+            self._entered,
+        )
         rows = [f"<b>{tr('wizard.ready.translation')}</b> {translation}"]
         if self._source == "ocr":
             state = tr("wizard.source.area_set" if self._region else "wizard.source.area_none")
@@ -373,6 +384,9 @@ class _WizardWindow(Gtk.ApplicationWindow):
             rows.append(f"<b>{tr('wizard.ready.wow_path')}</b> {GLib.markup_escape_text(path)}")
         for label, code in (("wizard.ready.own_lang", self._own_lang), ("wizard.ready.target_lang", self._target_lang)):
             rows.append(f"<b>{tr(label)}</b> {dropdown_code(code)}")
+        from app.chat_tools import example
+
+        rows.append(GLib.markup_escape_text(example(dropdown_code(self._target_lang))))
         self._summary.set_markup("\n".join(rows))
 
     # ── API validation (off-thread) ───────────────────────────────────────
@@ -455,6 +469,8 @@ class _WizardWindow(Gtk.ApplicationWindow):
                 providers[spec.id] = values
         c.providers = providers
         c.translator_priority = dropdown_code(self._priority)
+        self._privacy.apply(c)
+        c.ocr_script = self._capture.script
         c.capture_source = self._source
         c.ocr_region = self._region.to_dict() if self._region else {}
         c.ocr_portal_token = self._portal_token
@@ -467,7 +483,7 @@ class _WizardWindow(Gtk.ApplicationWindow):
         self.close()
 
 
-def run_setup_wizard(config: AppConfig) -> AppConfig | None:
+def run_setup_wizard(config: AppConfig, *, first_run: bool = False) -> AppConfig | None:
     """Run the wizard in its own blocking GTK loop.
 
     Returns the saved config, or None if the user closed without finishing.
@@ -476,7 +492,7 @@ def run_setup_wizard(config: AppConfig) -> AppConfig | None:
     app = Gtk.Application(application_id="com.babelchat.SetupWizard")
 
     def on_activate(a: Gtk.Application) -> None:
-        _WizardWindow(a, config, result).present()
+        _WizardWindow(a, config, result, first_run=first_run).present()
 
     app.connect("activate", on_activate)
     app.run(None)

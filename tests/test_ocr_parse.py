@@ -304,6 +304,18 @@ def test_retail_does_not_replay_a_row_which_disappeared_inside_an_overlap() -> N
     ]
 
 
+@pytest.mark.parametrize("top", [False, True])
+@pytest.mark.parametrize("prefix", ["[12:30] [Guild] Thrall: ", "12:30:01 [90:Ren-Def:3]: "])
+def test_changed_command_number_in_same_clock_tick(prefix, top):
+    d = ChatDiffer()
+    old, new = (prefix + f"pull boss {n}" for n in (1, 2))
+    d.update(frame_from_lines([old]))
+    rows = [new, old] if top else [old, new]
+    assert [m.text for m in d.update(frame_from_lines(rows))] == ["pull boss 2"]
+    assert d.update(frame_from_lines(rows)) == []
+    assert d.update(frame_from_lines([rows[0], rows[1].replace("boss", "b0ss")])) == []
+
+
 def test_unstamped_retail_rows_need_an_additional_visible_occurrence() -> None:
     d = ChatDiffer()
     old = "[90:Ren-Def:3]: thanks"

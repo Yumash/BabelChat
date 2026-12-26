@@ -123,6 +123,15 @@ def run_translation(
     """
     target_lang = config.target_lang
 
+    from app.party import command
+
+    local = command(cleaned_text, target_lang)
+    if local is None:
+        local = next((v for k, v in config.guild_terms.items() if k.casefold() == cleaned_text.casefold()), None)
+    if local:
+        yield _phrase_hit(msg, cleaned_text, local, "", target_lang)
+        return
+
     # Check abbreviations before language detection (catches short gg/ty/bb
     # that would fail MIN_TEXT_LENGTH in the detector)
     abbrev_hit = phrasebook_abbrev(cleaned_text, target_lang)
@@ -178,6 +187,9 @@ def run_translation(
         yield hit
         return
 
+    if not config.online:
+        return
+
     # Strip URLs, WoW markers before translation
     text_to_translate, replacements = strip_for_translation(cleaned_text)
 
@@ -228,7 +240,7 @@ def run_translation(
             success=True,
         )
 
-    if result.success:
+    if result.success and getattr(translator, "cancelled", False) is not True:
         cache.put(cleaned_text, cache_source, target_lang, result.translated)
 
     yield TranslatedMessage(original=msg, translation=result, source_lang=source_lang, msg_id=msg_id, is_update=True)

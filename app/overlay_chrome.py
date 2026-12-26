@@ -200,24 +200,9 @@ def build(overlay: ChatOverlay) -> None:
 
     # Language selector combobox
     overlay._reply_lang_combo = QComboBox()
-    _reply_langs = [
-        ("EN", "EN"),
-        ("RU", "RU"),
-        ("DE", "DE"),
-        ("FR", "FR"),
-        ("ES", "ES"),
-        ("IT", "IT"),
-        ("PT", "PT"),
-        ("PL", "PL"),
-        ("UK", "UK"),
-        ("TR", "TR"),
-        ("ZH", "ZH"),
-        ("JA", "JA"),
-        ("KO", "KO"),
-        ("NL", "NL"),
-        ("CS", "CS"),
-        ("SV", "SV"),
-    ]
+    from app.languages import LANGUAGES
+
+    _reply_langs = [(code, code) for code in LANGUAGES]
     for code, label in _reply_langs:
         overlay._reply_lang_combo.addItem(f"\u2192 {label}", code)
     overlay._reply_lang_combo.setStyleSheet(

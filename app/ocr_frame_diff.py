@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter, deque
 from difflib import SequenceMatcher
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from app.ocr_parse import Entry, ScreenMessage
+
+_NUMBER = re.compile(r"\b\d+\b")
 
 
 def _similar(a: str, b: str, threshold: float) -> bool:
@@ -23,6 +26,10 @@ def _similar(a: str, b: str, threshold: float) -> bool:
 
 def _same_entry(a: Entry, b: Entry, threshold: float) -> bool:
     if a.stamp and b.stamp and a.stamp != b.stamp:
+        return False
+    # Compare payloads only: clocks and player badges are OCR metadata.
+    # A standalone number can change the instruction even in the same second.
+    if a.msg and b.msg and a.msg.text != b.msg.text and _NUMBER.findall(a.msg.text) != _NUMBER.findall(b.msg.text):
         return False
     # A stable clock and player let us tolerate a few more OCR mistakes.
     if (

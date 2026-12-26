@@ -162,8 +162,8 @@ def chain_of(*backends):
 
     class Fixed(TranslatorService):
         def __init__(self, mapping):
+            super().__init__(online=False)
             self._backends = mapping
-            self._priority = ""
 
         @property
         def active_ids(self):

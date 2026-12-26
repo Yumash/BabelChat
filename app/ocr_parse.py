@@ -39,7 +39,21 @@ _COLON = r"\s*[:;]\s*"
 
 # Compact Retail chat shows e.g. [R] [90:Name-Realm:3]. OCR sometimes
 # turns the raid icon into repeated letters or drops it entirely.
-_COMPACT_TAG = r"\[(?:R[LJI]?|P)\]|\[R[ji]?\s*(?=\[)|RL?\]|R+|P{2,}"
+_PRIVATE_TAGS = {
+    "W": "WHISPER",
+    "WHISPER": "WHISPER",
+    "WHISPERS": "WHISPER",
+    "W FROM": "WHISPER",
+    "W TO": "WHISPER_INFORM",
+    "ЛС": "WHISPER",
+    "ШЕПОТ": "WHISPER",
+    "ШЁПОТ": "WHISPER",
+    "SUSURRO": "WHISPER",
+    "ЛИЧНОЕ": "WHISPER",
+    "PM": "WHISPER",
+}
+_PRIVATE_PATTERN = "(?i:" + "|".join(re.escape(k) for k in _PRIVATE_TAGS) + ")"
+_COMPACT_TAG = r"\[(?:R[LJI]?|P|" + _PRIVATE_PATTERN + r")\]|\[R[ji]?\s*(?=\[)|RL?\]|R+|P{2,}"
 _READ_CLOCK = r"\d{1,2}\s*[:.]\s*\d{2}(?:\s*[:.]\s*\d{2})?"
 _COMPACT_CLOCK = r"(?:[\[(]?(?P<stamp>" + _READ_CLOCK + r")(?:1(?=\s)|[\])])?\s*)?"
 _PLAYER_PART = r"[^\W\d_][^\s:;\[\]()-]*"
@@ -52,7 +66,7 @@ _COMPACT_HEADER = (
 )
 _RE_COMPACT = re.compile(r"(?<!\S)" + _COMPACT_CLOCK + _COMPACT_HEADER)
 _RE_COMPACT_START = re.compile(r"(?<!\S)(?=(?P<header>" + _COMPACT_CLOCK + _COMPACT_HEADER + r"))")
-_COMPACT_TOKENS = {"RL": "RAID_LEADER", "P": "PARTY"}
+_COMPACT_TOKENS = {"RL": "RAID_LEADER", "P": "PARTY", **_PRIVATE_TAGS}
 # A clock followed by player metadata marks a distinct row even if the name
 # cannot be recovered. An ordinary time mentioned in the text has no such tail.
 _RE_DAMAGED_BOUNDARY = re.compile(
@@ -184,6 +198,8 @@ def _channel_token(raw_channel: str) -> str:
     base = bare.split(" - ")[0].strip().lower()
 
     if not numbered:
+        if base.upper() in _PRIVATE_TAGS:
+            return _PRIVATE_TAGS[base.upper()]
         group = _closest(base, GROUP_CHANNELS)
         if group:
             return GROUP_CHANNELS[group]
@@ -230,10 +246,6 @@ def classify_line(line: str) -> ScreenMessage | None:
         body = line[header.end() :].strip()
         return ScreenMessage(token, header["player"].replace(" ", ""), body) if body else None
 
-    m = _RE_CHANNEL.match(line)
-    if m and any(ch.isalpha() for ch in m["chan"]) and not _RE_CLOCK_VALUE.fullmatch(m["chan"]):
-        return ScreenMessage(_channel_token(m["chan"]), _who(m), m["text"].strip())
-
     m = _RE_WHISPER_FROM.match(line)
     if m:
         return ScreenMessage("WHISPER", _who(m), m["text"].strip())
@@ -245,6 +257,10 @@ def classify_line(line: str) -> ScreenMessage | None:
     m = _RE_WHISPER_TO.match(line) or _RE_WHISPER_TO_BRACKETED.match(line)
     if m:
         return ScreenMessage("WHISPER_INFORM", _who(m), m["text"].strip())
+
+    m = _RE_CHANNEL.match(line)
+    if m and any(ch.isalpha() for ch in m["chan"]) and not _RE_CLOCK_VALUE.fullmatch(m["chan"]):
+        return ScreenMessage(_channel_token(m["chan"]), _who(m), m["text"].strip())
 
     return None
 
@@ -298,7 +314,7 @@ def boxes_to_lines(boxes: list[Box], min_confidence: float = 0.35) -> list[str]:
     return [" ".join(b[4].strip() for b in sorted(row, key=lambda b: b[0])) for row in rows]
 
 
-def frame_from_lines(lines: list[str]) -> list[Entry]:
+def frame_from_lines(lines: list[str], *, join_wrapped: bool = True) -> list[Entry]:
     """Join wrapped visual lines into logical entries.
 
     The chat frame does not indent a wrapped line, so the only signal that a
@@ -326,7 +342,7 @@ def frame_from_lines(lines: list[str]) -> list[Entry]:
         starts = [0, *boundaries]
         for start, end in zip(starts, [*boundaries, len(raw)], strict=True):
             line = raw[start:end].strip()
-            if entries and entries[-1][1] and not _starts_new_entry(line):
+            if join_wrapped and entries and entries[-1][1] and not _starts_new_entry(line):
                 entries[-1][0].append(line)
                 continue
             entries.append(([line], classify_line(line) is not None))
