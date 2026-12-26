@@ -1,7 +1,8 @@
-"""Run from the repository root with python -m tools.replay_chat [manifest.json]."""
+"""Run from the repository root with python tools/replay_chat.py [manifest.json]."""
 
 import argparse
 import json
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -9,6 +10,9 @@ from pathlib import Path
 import numpy as np
 from lingua import Language
 from PIL import Image, ImageDraw, ImageFont
+
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.ocr_engine import RapidOcrEngine, prepare
 from app.ocr_parse import ChatDiffer, boxes_to_lines, frame_from_lines
@@ -50,7 +54,7 @@ def replay(engine, frames, forbidden):
         ),
         lambda row: output.append(row.original.text) if not row.is_update else None,
     )
-    pipeline._translator = probe
+    pipeline._translator.translate = probe.translate
     expected = Counter()
     timings = []
     mismatches = []

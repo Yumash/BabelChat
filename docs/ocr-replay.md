@@ -1,8 +1,10 @@
 # OCR replay for 3.5.0-alpha.5
 
-From the repository root, install the project requirements and provision models with `python tools/fetch_ocr_models.py`. Use `python -m tools.replay_chat` for two font sizes on both Latin and East Slavic profiles. On Linux supply `--font /path/to/font.ttf` with Cyrillic coverage. The model loader may download missing files. The harness replaces the translation client with a local recorder, ignores the first frame as history and prints counts instead of chat text.
+For the alpha.5 source archive, replace `tools/replay_chat.py` with [the corrected runner](https://github.com/Yumash/BabelChat/releases/download/v3.5.0-alpha.5/replay_chat.py). The archived runner fails at shutdown. The desktop packages do not use this tool.
 
-To test a real anonymised sequence, run `python -m tools.replay_chat manifest.json`. Store the manifest next to cropped PNGs, outside the repository. Each frame lists only newly delivered message bodies, in order. Use deliberately injected non-sensitive markers for content that must stay out of provider requests.
+From the repository root, install the project requirements and provision models with `python tools/fetch_ocr_models.py`. Use `python tools/replay_chat.py` for two font sizes on both Latin and East Slavic profiles. On Linux supply `--font /path/to/font.ttf` with Cyrillic coverage. The model loader may download missing files. The harness replaces the translation client with a local recorder, ignores the first frame as history and prints counts instead of chat text.
+
+To test a real anonymised sequence, run `python tools/replay_chat.py manifest.json`. Store the manifest next to cropped PNGs, outside the repository. Each frame lists only newly delivered message bodies, in order. Use deliberately injected non-sensitive markers for content that must stay out of provider requests.
 
 ```json
 {"script":"eslav","forbidden":["notification marker"],"frames":[

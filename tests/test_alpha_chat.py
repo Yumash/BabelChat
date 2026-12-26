@@ -238,3 +238,19 @@ def test_retranslation_rechecks_permission_after_detection(live, monkeypatch):
     monkeypatch.setattr(TranslatorService, "translate", lambda *a, **kw: pytest.fail("revoked"))
     assert tools.retry(inbox[0], "mymemory")
     assert not cfg.online
+
+
+def test_replay_closes_real_pipeline_and_reports_an_unexpected_provider_request():
+    import runpy
+    from pathlib import Path
+
+    import numpy as np
+
+    replay = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/replay_chat.py"))["replay"]
+
+    calls = iter([[], [(4, 4, 650, 32, "[Guild] Alice: Please wait for the missing healer before starting", 0.99)]])
+    engine = SimpleNamespace(recognise=lambda _: next(calls))
+    frame = np.zeros((80, 950, 3), dtype=np.uint8)
+    report = replay(engine, [(frame, []), (frame, [])], ["healer"])
+    assert report["frames_with_mismatch"] == [1]
+    assert report["requests"] == report["forbidden"] == 1
