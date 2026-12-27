@@ -11,6 +11,7 @@ class SessionChat:
         self.rows = deque(maxlen=100)
         self.events = deque(maxlen=30000)
         self.last_ms = None
+        self.last_timing = None
 
     def count(self, key):
         with self.lock:
@@ -28,6 +29,7 @@ class SessionChat:
             if msg.translation is not None:
                 self.events.append((monotonic(), "translated" if msg.translation.success else "error"))
                 if elapsed is not None:
+                    self.last_timing = monotonic()
                     self.last_ms = round(elapsed * 1000)
 
     def snapshot(self):
@@ -35,6 +37,8 @@ class SessionChat:
             cutoff = monotonic() - 300
             while self.events and self.events[0][0] < cutoff:
                 self.events.popleft()
+            if self.last_timing is not None and self.last_timing < cutoff:
+                self.last_ms = None
             return list(reversed(self.rows)), Counter(key for _, key in self.events), self.last_ms
 
     def clear(self):

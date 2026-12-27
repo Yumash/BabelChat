@@ -5,7 +5,7 @@
 **Break the language barrier in World of Warcraft**  
 Real-time chat translation with a smart overlay — companion app + WoW addon
 
-[Русская версия](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/README_ru.md) | [Versión en español](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/README_es.md)
+[Русская версия](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/README_ru.md) | [Versión en español](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/README_es.md)
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Yumash/BabelChat/blob/main/LICENSE) [![Python](https://img.shields.io/badge/Python-3.12+-yellow.svg)](https://python.org) [![Release](https://img.shields.io/github/v/release/Yumash/BabelChat?include_prereleases)](https://github.com/Yumash/BabelChat/releases) [![CurseForge](https://img.shields.io/curseforge/dt/1491616?logo=curseforge&logoColor=white&label=CurseForge&color=F16436)](https://www.curseforge.com/wow/addons/babelchat) [![Wago](https://img.shields.io/badge/Wago-Addons-C1272D?logo=wago&logoColor=white)](https://addons.wago.io/addons/96d2BEGO)
 
@@ -15,11 +15,11 @@ Real-time chat translation with a smart overlay — companion app + WoW addon
 
 *The overlay opens, collapses, gets dragged around, and English turns into Russian — while the addon glosses the same line in chat underneath. [Full quality](https://github.com/Yumash/BabelChat/raw/main/assets/demo.mp4).*
 
-## Quick start · 3.5.0-alpha.5
+## Quick start · 3.5.0-alpha.6
 
 > **Experimental. No live in-game acceptance.** Start with a non-sensitive chat tab. The companion reads pixels. The optional addon provides a separate in-game glossary.
 
-1. Download [the alpha](https://github.com/Yumash/BabelChat/releases/tag/v3.5.0-alpha.5). Windows users can run `BabelChat-Setup.exe` or unpack `BabelChat.zip`. On Linux choose the AppImage, DEB or RPM for your system.
+1. Download [the alpha](https://github.com/Yumash/BabelChat/releases/tag/v3.5.0-alpha.6). Windows users can run `BabelChat-Setup.exe` or unpack `BabelChat.zip`. On Linux choose the AppImage, DEB or RPM for your system.
 2. Open WoW in windowed or borderless mode. Make a separate chat tab for the channels you want. Hide whispers and keep notifications and the overlay away from this area.
 3. Start BabelChat. In the wizard select your interface language and draw a tight box around chat. Choose the script you see in the game. Use East Slavic for Cyrillic. Test the area and check the recognised lines. On Wayland approve the desktop screen-share prompt.
 4. Local mode translates known phrases and commands. For full sentences enable online translation, then select MyMemory without a key or configure GigaChat, DeepL or Microsoft. Fallback to other providers is optional.
@@ -33,12 +33,12 @@ Open **Settings → Chat history**. Refresh the five-minute counters, search up 
 
 Windows pauses live capture when the foreground window is not recognised as WoW. Linux cannot check focus. The Windows overlap check samples nine points and cannot catch every notification. OCR can mistake private text for ordinary chat. Recognised whispers are excluded from translation unless separately enabled. Keep sensitive content out of the selected area. Unlabelled wrapped lines may be omitted. There is no automatic log-file fallback.
 
-Online translation sends text to third parties and can cache original text and translations for seven days. Clearing session history leaves the overlay and translation cache intact. Use the separate cache control. Optional capture tracing writes full messages to disk. Never share credentials, configuration backups or raw chat traces.
+Online translation sends text to third parties and can cache original text and translations for seven days. Clearing session history leaves the overlay and translation cache intact. Use the separate cache control. In alpha.6, optional OCR diagnostics record the channel and message length in `babelchat_raw.log`. Older raw traces may contain full messages. Never share credentials, configuration backups or raw chat traces.
 
 ### From Source (Windows)
 
 ```bash
-git clone --branch v3.5.0-alpha.5 https://github.com/Yumash/BabelChat.git
+git clone --branch v3.5.0-alpha.6 https://github.com/Yumash/BabelChat.git
 cd BabelChat
 pip install -r requirements.txt
 python -m app.main
@@ -46,10 +46,12 @@ python -m app.main
 
 ### From Source (Linux)
 
+Install GTK 4, PyGObject, Cairo and gtk4-layer-shell with its GObject typelib. Wayland capture also needs PipeWire, a screen sharing portal and GStreamer with pipewiresrc. A source build can download missing OCR models on first use even with online translation disabled.
+
 ```bash
-git clone --branch v3.5.0-alpha.5 https://github.com/Yumash/BabelChat.git
+git clone --branch v3.5.0-alpha.6 https://github.com/Yumash/BabelChat.git
 cd BabelChat
-python -m venv .venv
+python3 -m venv --system-site-packages .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python -m app.main_gtk
@@ -143,8 +145,8 @@ This project is a collaboration between three authors:
 
 ## Documentation
 
-- **[User Guide](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/docs/user/README.md)** — quick start, configuration, FAQ
-- **[Technical Docs](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/docs/tech/README.md)** — architecture, OCR, pipeline, addon internals
+- **[User Guide](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/docs/user/README.md)** — quick start, configuration, FAQ
+- **[Technical Docs](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/docs/tech/README.md)** — architecture, OCR, pipeline, addon internals
 
 ## Acknowledgements
 

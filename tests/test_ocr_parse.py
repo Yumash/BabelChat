@@ -306,12 +306,22 @@ def test_retail_does_not_replay_a_row_which_disappeared_inside_an_overlap() -> N
 
 @pytest.mark.parametrize("top", [False, True])
 @pytest.mark.parametrize("prefix", ["[12:30] [Guild] Thrall: ", "12:30:01 [90:Ren-Def:3]: "])
-def test_changed_command_number_in_same_clock_tick(prefix, top):
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("pull boss 1", "pull boss 2"),
+        ("pull in 10s", "pull in 15s"),
+        ("stack p1", "stack p2"),
+        ("I am ready", "I am not ready"),
+        ("move to the left", "move to the right"),
+    ],
+)
+def test_changed_command_number_in_same_clock_tick(prefix, top, before, after):
     d = ChatDiffer()
-    old, new = (prefix + f"pull boss {n}" for n in (1, 2))
+    old, new = prefix + before, prefix + after
     d.update(frame_from_lines([old]))
     rows = [new, old] if top else [old, new]
-    assert [m.text for m in d.update(frame_from_lines(rows))] == ["pull boss 2"]
+    assert [m.text for m in d.update(frame_from_lines(rows))] == [after]
     assert d.update(frame_from_lines(rows)) == []
     assert d.update(frame_from_lines([rows[0], rows[1].replace("boss", "b0ss")])) == []
 
@@ -727,3 +737,22 @@ def test_the_baseline_is_what_was_on_screen_but_is_not_reported_as_new() -> None
     assert d.baseline() == []
     assert d.update(_frame(_CHAT)) == []
     assert [m.text for m in d.baseline()] == ["one", "two", "three", "four", "five"]
+
+
+@pytest.mark.parametrize("clock", ["", "22:30:01 "])
+def test_private_and_party_rows_with_identical_words_are_distinct(clock):
+    differ = ChatDiffer()
+    first = clock + "[W] [90:Ren-Def:3]: kick next"
+    second = clock + "[P] [90:Ren-Def:3]: kick next"
+    differ.update(frame_from_lines([first]))
+    assert [m.token for m in differ.update(frame_from_lines([first, second]))] == ["PARTY"]
+
+
+@pytest.mark.parametrize("clock", ["", "22:30:01 "])
+def test_lost_private_badge_does_not_republish_whisper(clock):
+    differ = ChatDiffer()
+    body = "[90:Ren-Def:3]: meet me behind the bank at nine"
+    differ.update(frame_from_lines([clock + "[W] " + body]))
+    assert differ.update(frame_from_lines([clock + body])) == []
+    assert differ.update(frame_from_lines([body])) == []
+    assert [m.token for m in differ.update(frame_from_lines(["22:33:19 [P] " + body]))] == ["PARTY"]

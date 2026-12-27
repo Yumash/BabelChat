@@ -104,48 +104,37 @@ class PipelineThread(QThread):
         return self._pipeline
 
 
-_console_initialized = False
+_console_handler = None
 
 
 def _setup_console(visible: bool) -> None:
-    """Show or hide a debug console window.
-
-    On Windows: allocates a Win32 console window and redirects stdout/stderr.
-    On Linux: adds a StreamHandler to logging and switches to DEBUG level.
-    Also switches all logging to DEBUG level on both platforms.
-    """
-    global _console_initialized
+    """Keep HTTP libraries and the persistent log at their normal verbosity."""
+    global _console_handler
     if sys.platform == "win32":
         kernel32 = ctypes.windll.kernel32
-        if visible and not _console_initialized:
+        if visible and _console_handler is None:
             kernel32.AllocConsole()
             try:
                 sys.stdout = open("CONOUT$", "w", encoding="utf-8")  # noqa: SIM115
                 sys.stderr = open("CONOUT$", "w", encoding="utf-8")  # noqa: SIM115
             except OSError:
                 return
-            console_handler = logging.StreamHandler(sys.stderr)
-            console_handler.setFormatter(logging.Formatter(_LOG_FMT))
-            root = logging.getLogger()
-            root.addHandler(console_handler)
-            root.setLevel(logging.DEBUG)
-            for h in root.handlers:
-                h.setLevel(logging.DEBUG)
-            _console_initialized = True
         hwnd = kernel32.GetConsoleWindow()
         if hwnd:
             ctypes.windll.user32.ShowWindow(hwnd, 5 if visible else 0)
-    else:
-        # Linux: just attach a StreamHandler (terminal is already available)
-        if visible and not _console_initialized:
-            console_handler = logging.StreamHandler(sys.stderr)
-            console_handler.setFormatter(logging.Formatter(_LOG_FMT))
-            root = logging.getLogger()
-            root.addHandler(console_handler)
-            root.setLevel(logging.DEBUG)
-            for h in root.handlers:
-                h.setLevel(logging.DEBUG)
-            _console_initialized = True
+    app_log = logging.getLogger("app")
+    if visible:
+        if _console_handler is None:
+            _console_handler = logging.StreamHandler(sys.stderr)
+            _console_handler.setFormatter(logging.Formatter(_LOG_FMT))
+        for handler in logging.getLogger().handlers:
+            if isinstance(handler, logging.FileHandler) and handler.level < logging.INFO:
+                handler.setLevel(logging.INFO)
+        app_log.addHandler(_console_handler)
+        app_log.setLevel(logging.DEBUG)
+    elif _console_handler is not None:
+        app_log.removeHandler(_console_handler)
+        app_log.setLevel(logging.NOTSET)
 
 
 def main() -> int:
@@ -280,9 +269,10 @@ def main() -> int:
     pipeline_thread = PipelineThread(pipeline_config)
 
     def toggle(enabled):
-        pipeline_config.translation_enabled = enabled
         if pipeline_thread.pipeline:
             pipeline_thread.pipeline.translation_enabled = enabled
+        else:
+            pipeline_thread._config.translation_enabled = enabled
 
     overlay.on_translation_toggle = toggle
     if not pipeline_config.translation_enabled:

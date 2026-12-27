@@ -221,7 +221,8 @@ class ReplyDialog(QWidget):
         clipboard = QApplication.clipboard()
         if clipboard is None:
             return
-        text = clipboard.text().strip()
+        original = clipboard.text()
+        text = original.strip()
         if not text or self._translator is None:
             self._status.setText(tr("overlay.clipboard.empty"))
             QTimer.singleShot(_COPIED_FLASH_MS, lambda: self._status.setText(""))
@@ -232,25 +233,26 @@ class ReplyDialog(QWidget):
         worker = ReplyTranslateWorker(self._translator, text, lang, clipboard=True)
         worker.signals.finished.connect(
             lambda text, ok, client=self._translator: (
-                self._on_clipboard_translated(text, ok) if client is self._translator else None
+                self._on_clipboard_translated(text, ok, original) if client is self._translator else None
             )
         )
         self._thread_pool.start(worker)
 
-    @pyqtSlot(str, bool)
-    def _on_clipboard_translated(self, translated: str, success: bool) -> None:
+    def _on_clipboard_translated(self, translated: str, success: bool, original: str) -> None:
+        clipboard = QApplication.clipboard()
+        if clipboard is None or clipboard.text() != original:
+            self._status.setText("")
+            return
         if not success:
             self._status.setText(tr("overlay.reply.error"))
             return
-        clipboard = QApplication.clipboard()
-        if clipboard:
-            clipboard.setText(translated)
+        clipboard.setText(translated)
         self._status.setText(tr("overlay.clipboard.done"))
         QTimer.singleShot(_COPIED_FLASH_MS, lambda: self._status.setText(""))
 
     def _copy_result(self) -> None:
         text = self._reply_output.text()
-        if text:
+        if text and text not in (tr("overlay.reply.translating"), tr("overlay.reply.error")):
             clipboard = QApplication.clipboard()
             if clipboard:
                 clipboard.setText(text)

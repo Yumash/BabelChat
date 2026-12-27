@@ -1,12 +1,6 @@
-"""An opt-in trace of everything the addon sends, for diagnosing capture.
+"""Opt-in capture diagnostics. OCR passes channel and length only.
 
-This file used to be written unconditionally, and it holds the full text of
-every message the capture path sees — whispers and guild chat included. Those
-are other people's private conversations, and the people in them never agreed
-to have them written to disk on someone else's machine.
-
-It is worth having when capture misbehaves, so it stays; it is off unless the
-user turns it on, and it says what it is when they do.
+The legacy raw recorder accepts full messages. Never attach raw OCR input to it.
 """
 
 from __future__ import annotations
@@ -21,8 +15,8 @@ logger = logging.getLogger(__name__)
 FILENAME = "babelchat_raw.log"
 
 _HEADER = (
-    "# BabelChat capture trace — every chat line the addon sent, in full.\n"
-    "# This includes whispers and guild chat from other players.\n"
+    "# BabelChat capture trace. OCR rows include channel and length only.\n"
+    "# Legacy RAW rows can include whispers and guild chat.\n"
     "# Turn it off in Settings when you are done, and delete this file.\n"
 )
 
@@ -31,7 +25,7 @@ _path: pathlib.Path | None = None
 
 
 def default_path() -> pathlib.Path:
-    """Beside the executable when frozen, in the working directory otherwise."""
+    """Home directory when frozen, in the working directory otherwise."""
     if getattr(sys, "frozen", False):
         return pathlib.Path.home() / FILENAME
     return pathlib.Path(FILENAME)

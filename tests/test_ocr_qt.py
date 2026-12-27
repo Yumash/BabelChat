@@ -376,3 +376,38 @@ def test_the_toggles_keep_their_values_while_greyed_out(qapp, config) -> None:
     dialog = SettingsDialog(config)
     dialog._save_and_accept()
     assert config.channels_trade is True
+
+
+def test_settings_write_failure_leaves_running_config_unchanged(qapp, config, monkeypatch):
+    from dataclasses import asdict
+
+    from PyQt6.QtWidgets import QMessageBox
+
+    before = asdict(config)
+    errors = []
+
+    def denied(self):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(AppConfig, "save", denied)
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, body: errors.append(body))
+    dialog = SettingsDialog(config)
+    dialog._capture._picked(_REGION)
+    dialog._ui_lang.setCurrentIndex(dialog._ui_lang.findData("RU"))
+    dialog._save_and_accept()
+    assert errors and "read-only" in errors[0]
+    assert asdict(config) == before and tr.get_language() == "EN"
+    assert not dialog.result()
+
+
+def test_late_clipboard_translation_does_not_overwrite_new_copy(qapp, monkeypatch):
+    from types import SimpleNamespace
+
+    from app import overlay_reply
+
+    items = ["copied later"]
+    clipboard = SimpleNamespace(text=lambda: items[-1], setText=items.append)
+    monkeypatch.setattr(overlay_reply, "QApplication", SimpleNamespace(clipboard=lambda: clipboard))
+    dialog = SimpleNamespace(_status=SimpleNamespace(setText=lambda message: None))
+    overlay_reply.ReplyDialog._on_clipboard_translated(dialog, "old translation", True, "old")
+    assert items == ["copied later"]

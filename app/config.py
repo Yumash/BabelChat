@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import sys
 import tempfile
 from dataclasses import asdict, dataclass, field
@@ -148,21 +147,18 @@ class AppConfig:
             except OSError:
                 logger.warning("Could not create config backup")
 
-        # Atomic write: temp file in same directory, then rename
-        # Use system temp dir — target.parent may be read-only (e.g. AppImage mount)
-        fd, tmp_path = tempfile.mkstemp(dir=tempfile.gettempdir(), suffix=".tmp", prefix="config_")
-        closed = False
+        # A cross-volume move can silently turn into a non-atomic copy.
+        tmp_path = None
         try:
-            os.write(fd, content.encode("utf-8"))
-            os.close(fd)
-            closed = True
-            shutil.move(tmp_path, str(target))
-        except OSError:
-            if not closed:
-                os.close(fd)
-            if Path(tmp_path).exists():
-                Path(tmp_path).unlink()
-            raise
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=target.parent, prefix="config_", suffix=".tmp", delete=False
+            ) as tmp:
+                tmp_path = Path(tmp.name)
+                tmp.write(content)
+            os.replace(tmp_path, target)
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
 
     @classmethod
     def load(cls, path: str = CONFIG_FILE) -> AppConfig:

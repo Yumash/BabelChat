@@ -15,7 +15,9 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Iterable
+from contextvars import ContextVar
 from dataclasses import dataclass
+from threading import Event
 from typing import Protocol, runtime_checkable
 
 logger = logging.getLogger(__name__)
@@ -229,6 +231,10 @@ def any_configured(providers: dict[str, dict[str, str]] | None) -> bool:
     return bool(configured_ids(providers))
 
 
+# Bind cancellation to this dispatch only, including retries inside a backend.
+dispatch_stop: ContextVar[Event | None] = ContextVar("dispatch_stop", default=None)
+
+
 @dataclass
 class RetryPolicy:
     """Shared retry shape, so every backend backs off the same way.
@@ -240,9 +246,19 @@ class RetryPolicy:
     attempts: int = 3
     delay: float = 1.0
 
+    @property
+    def cancelled(self):
+        stop = dispatch_stop.get()
+        return stop is not None and stop.is_set()
+
     def backoff(self, attempt: int) -> None:
         if self.delay:
-            time.sleep(self.delay * (2**attempt))
+            seconds = self.delay * (2**attempt)
+            stop = dispatch_stop.get()
+            if stop is None:
+                time.sleep(seconds)
+            else:
+                stop.wait(seconds)
 
 
 class FAILURE:

@@ -38,6 +38,9 @@ def send(pipeline, *lines):
         "12:30:01 [W] [90:Ren-Def:3]: hello",
         "[Whisper] [90:Alice-Realm:3]: secret",
         "[W From] Alice: hi",
+        "[Whisper From] [Alice]: secret",
+        "[Whisper to] Bob: secret",
+        "[BN Whisper] Alice: secret",
         "[W To] Bob: secret",
         "[ЛС] Alice: hello",
         "[W] Alice: secret",
@@ -254,3 +257,104 @@ def test_replay_closes_real_pipeline_and_reports_an_unexpected_provider_request(
     report = replay(engine, [(frame, []), (frame, [])], ["healer"])
     assert report["frames_with_mismatch"] == [1]
     assert report["requests"] == report["forbidden"] == 1
+
+
+def test_cancel_during_http_failure_does_not_repeat(live, monkeypatch):
+    import requests
+
+    p, cfg, inbox = live
+    cfg.online = True
+    p.update_config(_build_pipeline_config(cfg))
+    client = p._translator
+    calls = []
+
+    def timeout(*args, **kwargs):
+        calls.append(1)
+        cfg.online = False
+        p.update_config(_build_pipeline_config(cfg))
+        raise requests.Timeout()
+
+    monkeypatch.setattr(client._backends["mymemory"]._session, "get", timeout)
+    assert not client.translate("private message", "RU", "EN").success
+    assert len(calls) == 1
+
+
+def test_private_replay_obeys_live_policy(live, monkeypatch):
+    p, cfg, inbox = live
+    cfg.online = True
+    p.update_config(_build_pipeline_config(cfg))
+    send(p, "[W] Alice: kick next")
+    cfg.share_whispers = True
+    monkeypatch.setattr(TranslatorService, "translate", lambda *a, **k: pytest.fail("private"))
+    tools = ChatTools(p, cfg)
+    assert not tools.providers(inbox[0])
+    tools.retry(inbox[0], "mymemory")
+
+
+def test_same_words_in_private_and_party_chat(live):
+    p, _, inbox = live
+    send(p, "[W] Alice: kick next", "[Party] Alice: kick next")
+    assert len(inbox) == 2 and inbox[1].translation.success
+    assert p.session.snapshot()[1]["skipped"] == 1
+
+
+def test_all_own_languages_round_trip():
+    from app.detector import SUPPORTED_LANGUAGES
+    from app.languages import LANGUAGES
+    from app.translation_stage import _language_code
+
+    for code in LANGUAGES:
+        own = _build_pipeline_config(AppConfig(own_language=code)).own_language
+        assert own in SUPPORTED_LANGUAGES and _language_code(own) == code
+
+
+def test_toggle_does_not_revive_queued_text(live):
+    p, cfg, _ = live
+    cfg.online = True
+    p.update_config(_build_pipeline_config(cfg))
+    p._started = True
+    queued = []
+    p._delivery = SimpleNamespace(submit=queued.append)
+    p._translator.translate = lambda *a, **kw: pytest.fail("stale request")
+    send(p, "[Party] [Bob]: Wait for the other players before you start the fight")
+    p.translation_enabled = False
+    p.translation_enabled = True
+    queued.pop()()
+
+
+def test_trace_records_only_ocr_metadata_and_expires_latency(live, tmp_path, monkeypatch):
+    from app import debug_log, session_chat
+
+    p, _, inbox = live
+    path = tmp_path / "trace.log"
+    debug_log.configure(True, path)
+    try:
+        send(p, "[W] Alice: private message")
+    finally:
+        debug_log.configure(False, path)
+    trace = path.read_text(encoding="utf-8")
+    assert "15 chars" in trace and "Alice" not in trace and "private message" not in trace
+    p.set_terms({"wipe": "regroup"})
+    send(p, "[Party] Bob: wipe")
+    assert inbox[-1].translation.translated == "regroup"
+    p.session.record(inbox[-1], 0.125)
+    assert p.session.snapshot()[2] == 125
+    now = session_chat.monotonic()
+    monkeypatch.setattr(session_chat, "monotonic", lambda: now + 301)
+    assert p.session.snapshot()[2] is None
+
+
+def test_deepl_sdk_does_not_repeat_cancelled_request(monkeypatch):
+    from requests import Session
+
+    service = TranslatorService({"deepl": {"api_key": "test-key"}}, "deepl", fallback=False)
+    calls = []
+
+    def unavailable(*args, **kwargs):
+        calls.append(service.cancelled)
+        service.cancel()
+        return SimpleNamespace(status_code=503, text="{}", close=lambda: None)
+
+    monkeypatch.setattr(Session, "send", unavailable)
+    assert not service.translate("wait for me", "RU", "EN").success
+    assert calls == [False]

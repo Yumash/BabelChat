@@ -43,6 +43,7 @@ SlashCmdList["BABELCHAT"] = function(msg)
         Print("|cFF40FF40" .. L["CMD_LOG_ON"] .. "|r")
 
     elseif command == "log off" then
+        db.companion.autoLog = false
         addonTable.StopLogFlush()
         if LoggingChat() then LoggingChat(false) end
         Print("|cFFFF4040" .. L["CMD_LOG_OFF"] .. "|r")

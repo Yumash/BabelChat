@@ -67,7 +67,7 @@ class TranslatorService:
             try:
                 self._backends[provider_id] = spec.build(settings)
             except Exception as e:
-                logger.warning("Could not initialise %s: %s", spec.display_name, e)
+                logger.warning("Could not initialise %s: %s", spec.display_name, type(e).__name__)
 
         if not self.has_backend:
             logger.warning("No translation backend configured")
@@ -97,6 +97,10 @@ class TranslatorService:
     def cancelled(self):
         return self._cancelled.is_set()
 
+    @property
+    def configured_ids(self):
+        return tuple(base.resolve_order(self._priority, self._backends)) if not self.cancelled else ()
+
     def cancel(self):
         """Do not start any more backend calls after settings change."""
         self._cancelled.set()
@@ -107,11 +111,15 @@ class TranslatorService:
         target_lang: str,
         source_lang: str | None = None,
         context: str | None = None,
+        *,
+        provider: str | None = None,
     ) -> TranslationResult:
         if not text.strip():
             return unchanged(text, target_lang, source_lang)
 
         chain = self.active_ids
+        if provider is not None:
+            chain = (provider,) if provider in self.configured_ids else ()
         if not chain:
             return failed(text, target_lang, source_lang, FAILURE.NO_BACKEND)
 
@@ -120,7 +128,13 @@ class TranslatorService:
         for provider_id in chain:
             if self._cancelled.is_set():
                 return failed(text, target_lang, source_lang, FAILURE.NO_BACKEND)
-            result = self._backends[provider_id].translate(text, target_lang, source_lang)
+            token = base.dispatch_stop.set(self._cancelled)
+            try:
+                result = self._backends[provider_id].translate(text, target_lang, source_lang)
+            finally:
+                base.dispatch_stop.reset(token)
+            if self.cancelled:
+                return failed(text, target_lang, source_lang, FAILURE.NO_BACKEND)
             if result.success:
                 return result
             # A provider that declined to translate — rather than failing to —
@@ -134,7 +148,6 @@ class TranslatorService:
             # request URL in there, and for a GET-based one that URL carries
             # the message and any identifying parameter.
             logger.info("Backend %s failed, trying next", provider_id)
-            logger.debug("Backend %s error: %s", provider_id, result.error)
         # Every backend failed. A refusal explains itself; anything else, the
         # last failure is the most informative. Either way the original survives.
         return refusal or result  # type: ignore[return-value]

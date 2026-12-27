@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from app.ocr_parse import Entry, ScreenMessage
 
-_NUMBER = re.compile(r"\b\d+\b")
+# Meaningful edits that look like OCR noise to a character matcher.
+_COMMAND_TOKEN = re.compile(
+    r"\b(?:[pg]\d+|\d+(?:ms|s|сек|с)?|no|not|never|don['’]?t|left|right|не|нет|влево|вправо|налево|направо)\b",
+    re.I,
+)
 
 
 def _similar(a: str, b: str, threshold: float) -> bool:
@@ -27,9 +31,23 @@ def _similar(a: str, b: str, threshold: float) -> bool:
 def _same_entry(a: Entry, b: Entry, threshold: float) -> bool:
     if a.stamp and b.stamp and a.stamp != b.stamp:
         return False
+    # Missing badges are common. Only explicit channels distinguish a
+    # private line from a public one with the same author and text.
+    if (
+        a.msg
+        and b.msg
+        and a.msg.token != b.msg.token
+        and "CHANNEL:0:OCR" not in (a.msg.token, b.msg.token)
+        and (a.msg.token.startswith("WHISPER") or b.msg.token.startswith("WHISPER"))
+    ):
+        return False
     # Compare payloads only: clocks and player badges are OCR metadata.
-    # A standalone number can change the instruction even in the same second.
-    if a.msg and b.msg and a.msg.text != b.msg.text and _NUMBER.findall(a.msg.text) != _NUMBER.findall(b.msg.text):
+    if (
+        a.msg
+        and b.msg
+        and a.msg.text != b.msg.text
+        and _COMMAND_TOKEN.findall(a.msg.text.casefold()) != _COMMAND_TOKEN.findall(b.msg.text.casefold())
+    ):
         return False
     # A stable clock and player let us tolerate a few more OCR mistakes.
     if (
@@ -43,6 +61,12 @@ def _same_entry(a: Entry, b: Entry, threshold: float) -> bool:
     ):
         threshold = min(threshold, 0.78)
     return _similar(a.key, b.key, threshold)
+
+
+def _occurrence_key(entry: Entry) -> str:
+    if entry.msg and entry.msg.token.startswith("WHISPER"):
+        return f"{entry.msg.token}:{entry.key}"
+    return entry.key
 
 
 class ChatDiffer:
@@ -97,7 +121,18 @@ class ChatDiffer:
         return [e.msg for e in self._prev if e.msg is not None] if self._primed else []
 
     def update(self, frame: list[Entry]) -> list[ScreenMessage]:
-        counts = Counter(entry.key for entry in frame if entry.compact and entry.msg is not None)
+        # Keep a previously recognised whisper private when OCR loses its
+        # badge. Restore the original identity before alignment and counting,
+        # so a later explicit party message is still a separate row.
+        private = [old for old in reversed(self._seen) if old.msg and old.msg.token.startswith("WHISPER")]
+        if private:
+            frame = [
+                next((old for old in private if _same_entry(entry, old, self._threshold)), entry)
+                if entry.msg and entry.msg.token == "CHANNEL:0:OCR"
+                else entry
+                for entry in frame
+            ]
+        counts = Counter(_occurrence_key(entry) for entry in frame if entry.compact and entry.msg is not None)
         if not self._primed:
             self._prime(frame)
             self._recent_counts.append(counts)
@@ -110,6 +145,8 @@ class ChatDiffer:
         out: list[ScreenMessage] = []
         released: Counter[str] = Counter()
         for entry in fresh:
+            if any(entry is old for old in private):
+                continue  # restored metadata is never a new message
             # Alignment can place an intermittently missing old row in the
             # newly exposed tail. A timestamped identity still belongs to it.
             if entry.stamp and any(old.stamp == entry.stamp and _same_entry(entry, old, 0.9) for old in self._seen):
@@ -117,10 +154,11 @@ class ChatDiffer:
             if entry.compact and not entry.stamp:
                 # With no timestamp a new copy needs positional evidence:
                 # more occurrences on screen than during recent reads.
-                previous = max((old[entry.key] for old in self._recent_counts), default=0)
-                if counts[entry.key] <= previous + released[entry.key]:
+                key = _occurrence_key(entry)
+                previous = max((old[key] for old in self._recent_counts), default=0)
+                if counts[key] <= previous + released[key]:
                     continue
-                released[entry.key] += 1
+                released[key] += 1
             self._seen.append(entry)
             if entry.msg is not None:
                 out.append(entry.msg)

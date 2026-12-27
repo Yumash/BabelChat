@@ -11,6 +11,7 @@ from pathlib import Path
 
 from lingua import Language
 
+from app import debug_log
 from app.cache import DEFAULT_DB_PATH, TranslationCache
 from app.dedup import SCREEN_REPEAT_WINDOW, DeduplicationBuffer
 from app.detector import ChatLanguageDetector
@@ -23,9 +24,6 @@ from app.translator import TranslatorService
 from app.watcher import ChatLogWatcher
 
 logger = logging.getLogger(__name__)
-
-# Max characters to show in log preview messages
-_LOG_PREVIEW = 60
 
 
 @dataclass
@@ -71,6 +69,10 @@ class PipelineConfig:
     ocr_on_token: Callable[[str], None] | None = None
 
 
+def _sender_key(msg):
+    return f"{msg.channel.value}\n{msg.author}\n{msg.server}"
+
+
 class TranslationPipeline:
     """Orchestrates the full translation pipeline.
 
@@ -109,6 +111,7 @@ class TranslationPipeline:
 
         # Streaming: monotonic message ID for progressive rendering
         # itertools.count is thread-safe in CPython (atomic C-level next())
+        self._trace_seq = itertools.count(1)
         self._msg_id_counter = itertools.count(1)
 
         #: Channels already named as switched off, so the notice appears once
@@ -217,7 +220,7 @@ class TranslationPipeline:
             msg = parse_line(line)
             if msg is None or not self._channel_allowed(self._config, msg.channel):
                 continue
-            self._dedup.is_duplicate((msg.author, msg.text))
+            self._dedup.is_duplicate((_sender_key(msg), msg.text))
             self._on_message(TranslatedMessage(original=msg, translation=None, msg_id=next(self._msg_id_counter)))
 
     def _stop_source(self, *, clear: bool = True) -> None:
@@ -283,7 +286,11 @@ class TranslationPipeline:
 
     @translation_enabled.setter
     def translation_enabled(self, value: bool) -> None:
+        was_enabled = self._config.translation_enabled
         self._config.translation_enabled = value
+        if not value and was_enabled:
+            self._translator.cancel()
+            self._translator = TranslatorService.from_config(self._config)
         logger.info("Translation %s", "enabled" if value else "disabled")
 
     def update_config(self, config: PipelineConfig) -> None:
@@ -301,8 +308,8 @@ class TranslationPipeline:
         config.capture_source = "ocr"  # decision #21: memory is not a product path
         new_translator = TranslatorService.from_config(config)
         self._translator.cancel()
-        self._translator = new_translator
         self._config = config
+        self._translator = new_translator
         self._detector.own_language = config.own_language
         if self._ocr_watcher is not None:
             self._ocr_watcher.configure(self._ocr_settings(config))
@@ -376,34 +383,35 @@ class TranslationPipeline:
 
         Screen messages use their own repeat window.
         """
+        # Read client first. Updates cancel the old client before publishing
+        # new settings and publish the replacement client last.
+        translator = self._translator
+        cfg = self._config
         token = self._source_token
         epoch = self._source_epoch
         logger.debug("New line (%d chars)", len(line))
         msg = parse_line(line)
         if msg is None:
-            logger.debug("Parse returned None for: %s", line[:150])
+            logger.debug("Unparsed line")
             return
-
-        # Snapshot config for consistent reads within this method.
-        # Reference assignment is atomic under CPython's GIL, so this is safe
-        # even when update_config() replaces self._config from another thread.
-        cfg = self._config
 
         # Deduplicate: two sources may deliver the same message, late
         self.session.count("read")
         recent = self._dedup_screen if from_screen else self._dedup
         text_key = f"{screen_clock}\n{msg.text}" if from_screen and screen_clock else msg.text
-        if recent.is_duplicate((msg.author, text_key)):
+        identity = _sender_key(msg)
+        if recent.is_duplicate((identity, text_key)):
             self.session.count("duplicate")
-            logger.debug("Duplicate message from %s, skipping", msg.author)
+            logger.debug("Duplicate message")
             return
         if from_screen:
             # Also kept for the long window: the chat log file must not deliver
             # the same line again while it stands in for the screen.
-            self._dedup.is_duplicate((msg.author, msg.text))
+            self._dedup.is_duplicate((identity, msg.text))
 
         # Filter by channel
         if not self._channel_allowed(cfg, msg.channel):
+            self.session.count("skipped")
             # Once per channel, at a level the user will actually see. A tester
             # joined a channel, typed in it, and got nothing — the reason was
             # here, at DEBUG, behind a console that is off by default. The
@@ -416,32 +424,28 @@ class TranslationPipeline:
                 )
             return
 
-        # Only now, past the channel filter, and at DEBUG. This line carries the
-        # author and the message text, and it used to run BEFORE the filter at
-        # INFO — the default level — so a user who had unticked Whispers still
-        # got other people's whispers written to their log file.
-        logger.debug(
-            "Parsed: [%s] %s: %s",
-            msg.channel.value,
-            msg.author,
-            msg.text[:_LOG_PREVIEW],
-        )
+        logger.debug("Parsed channel %s", msg.channel.value)
+        if from_screen and debug_log.is_enabled():
+            debug_log.record(next(self._trace_seq), "OCR", msg.channel.value, "", f"{len(msg.text)} chars")
 
         # NPC filter: NPC names contain spaces (e.g. "High King Anduin"),
         # player names never do. Only applies to Say/Yell channels.
         if msg.channel in (Channel.SAY, Channel.YELL) and " " in msg.author:
-            logger.debug("NPC message filtered: %s", msg.author[:40])
+            self.session.count("skipped")
+            logger.debug("NPC message filtered")
             return
 
         # Own messages — show in overlay but skip translation when configured
         own_char = cfg.own_character
         if cfg.skip_own_messages and own_char and msg.author == own_char:
-            logger.debug("Skip own message (no translate): %s", msg.text[:_LOG_PREVIEW])
+            self.session.count("skipped")
+            logger.debug("Skip own message")
             self._on_message(TranslatedMessage(original=msg, translation=None))
             return
 
         # Translation disabled — still emit message without translation
         if not cfg.translation_enabled or (not cfg.share_whispers and msg.is_whisper):
+            self.session.count("skipped")
             self._on_message(TranslatedMessage(original=msg, translation=None))
             return
 
@@ -457,11 +461,11 @@ class TranslationPipeline:
             config=cfg,
             detector=self._detector,
             cache=self._cache,
-            translator=self._translator,
+            translator=translator,
             msg_id=next(self._msg_id_counter),
         )
         first = next(stream)
-        if first.translation is None and not first.msg_id:
+        if first.translation is None and (not first.msg_id or not cfg.online):
             self.session.count("skipped")
         self._on_message(first)
         if not cfg.online or not first.msg_id or first.translation is not None:
@@ -476,6 +480,7 @@ class TranslationPipeline:
             return (
                 self._started
                 and (not from_screen or (token is self._source_token and epoch == self._source_epoch))
+                and translator is self._translator
                 and cfg is self._config
                 and self._config.translation_enabled
                 and self._config.target_lang == cfg.target_lang

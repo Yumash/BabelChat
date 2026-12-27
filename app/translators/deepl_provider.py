@@ -23,6 +23,11 @@ from app.translators.base import (
 
 logger = logging.getLogger(__name__)
 
+# RetryPolicy owns retries. The SDK's internal loop cannot observe a
+# settings change and could resend a message after access was revoked.
+if hasattr(deepl, "Translator"):  # SDK 1.x only exposes a global retry limit.
+    deepl.http_client.max_network_retries = 0
+
 # DeepL wants a regional variant for these two; a bare code is rejected.
 _TARGET_VARIANTS = {"EN": "EN-US", "PT": "PT-BR"}
 
@@ -68,12 +73,17 @@ def normalize_target(lang: str) -> str:
 
 class DeepLBackend:
     def __init__(self, api_key: str, retry: RetryPolicy | None = None) -> None:
-        self._client = deepl.Translator(api_key)
+        if hasattr(deepl, "Translator"):
+            self._client = deepl.Translator(api_key)
+        else:
+            self._client = deepl.DeepLClient(api_key, max_retries=0)
         self._retry = retry or RetryPolicy()
 
     def translate(self, text: str, target_lang: str, source_lang: str | None = None) -> TranslationResult:
         target = normalize_target(target_lang)
         for attempt in range(self._retry.attempts):
+            if self._retry.cancelled:
+                return failed(text, target_lang, source_lang, FAILURE.NO_BACKEND)
             try:
                 result = self._client.translate_text(
                     text,
@@ -98,11 +108,11 @@ class DeepLBackend:
                 logger.error("DeepL rejected the API key")
                 return failed(text, target_lang, source_lang, FAILURE.AUTH, "deepl")
             except deepl.DeepLException as e:
-                logger.warning("DeepL error (attempt %d/%d): %s", attempt + 1, self._retry.attempts, e)
+                logger.warning("DeepL error (attempt %d/%d): %s", attempt + 1, self._retry.attempts, type(e).__name__)
                 if attempt < self._retry.attempts - 1:
                     self._retry.backoff(attempt)
             except Exception as e:
-                logger.error("DeepL unexpected error: %s", e)
+                logger.error("DeepL unexpected error: %s", type(e).__name__)
                 return failed(text, target_lang, source_lang, f"unexpected: {e}", "deepl")
         return failed(text, target_lang, source_lang, FAILURE.RETRIES, "deepl")
 

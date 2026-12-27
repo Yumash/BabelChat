@@ -8,6 +8,19 @@ ship under the same number.
 
 ---
 
+## [3.5.0-alpha.6] — 2026-12-27
+
+> **UNVERIFIED IN GAME / НЕ ПРОВЕРЕНО В ИГРЕ.** Experimental build. No live acceptance on Retail or Forever, no hands-on Windows setup, Linux desktop or live translation-service validation. [Русское описание](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/CHANGELOG_ru.md) · [Quick start](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/docs/user/quickstart.md).
+
+Check your saved online translation and whisper permissions before starting. OCR can still misread private text. Keep sensitive content outside the capture area.
+
+- Restored DeepL translation with Python SDK 2.x and retained SDK 1.x support.
+- Fixed whisper detection and prevented manual translation and automatic retries from bypassing updated permissions. Requests already sent cannot be recalled.
+- Restricted OCR diagnostics to metadata. The debug console no longer raises HTTP logging verbosity.
+- Preserved changes in raid instructions, including negation, directions and timers. Exact guild glossary entries override built-in commands.
+- Fixed eight language selections, skipped-message statistics, failed settings saves and stale reply copying.
+- Fixed addon log and locale persistence and Windows installer handling of an empty game path. Updated Linux source instructions.
+
 ## [3.5.0-alpha.5] — 2026-12-27
 
 > **UNVERIFIED IN GAME / НЕ ПРОВЕРЕНО В ИГРЕ.** Experimental build. No live acceptance on Retail or Forever, no hands-on Windows setup, Linux desktop or live translation-service validation. [Русское описание](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/CHANGELOG_ru.md) · [Quick start](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/docs/user/quickstart.md).

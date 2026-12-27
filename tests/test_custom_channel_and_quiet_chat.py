@@ -77,10 +77,10 @@ def test_ocr_mode_does_not_drop_a_channel_the_toggles_leave_off(caplog, monkeypa
     import logging
 
     import app.pipeline as pipeline_module
-    from app.parser import Channel
+    from app.parser import Channel, ChatMessage
     from app.pipeline import PipelineConfig, TranslationPipeline
 
-    parsed = type("Parsed", (), {"channel": Channel.CUSTOM, "author": "Player", "text": "secret words"})()
+    parsed = ChatMessage("00:00", Channel.CUSTOM, "Player", "Realm", "secret words")
     monkeypatch.setattr(pipeline_module, "parse_line", lambda _line: parsed)
 
     shown: list = []
@@ -108,10 +108,10 @@ def test_an_enabled_channel_produces_no_such_notice(caplog, monkeypatch, tmp_pat
     import logging
 
     import app.pipeline as pipeline_module
-    from app.parser import Channel
+    from app.parser import Channel, ChatMessage
     from app.pipeline import PipelineConfig, TranslationPipeline
 
-    parsed = type("Parsed", (), {"channel": Channel.SAY, "author": "Player", "text": "hello"})()
+    parsed = ChatMessage("00:00", Channel.SAY, "Player", "Realm", "hello")
     monkeypatch.setattr(pipeline_module, "parse_line", lambda _line: parsed)
 
     pipeline = TranslationPipeline(

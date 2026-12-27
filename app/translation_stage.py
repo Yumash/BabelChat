@@ -38,9 +38,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Max characters to show in log preview messages
-_LOG_PREVIEW = 60
-
 # Context string sent to the translator for domain-aware translation
 _DEEPL_CONTEXT = "World of Warcraft multiplayer game raid group chat"
 
@@ -125,9 +122,9 @@ def run_translation(
 
     from app.party import command
 
-    local = command(cleaned_text, target_lang)
+    local = next((v for k, v in config.guild_terms.items() if k.casefold() == cleaned_text.casefold()), None)
     if local is None:
-        local = next((v for k, v in config.guild_terms.items() if k.casefold() == cleaned_text.casefold()), None)
+        local = command(cleaned_text, target_lang)
     if local:
         yield _phrase_hit(msg, cleaned_text, local, "", target_lang)
         return
@@ -143,26 +140,25 @@ def run_translation(
     detected = detector.detect(cleaned_text)
     if detected is None:
         # Own language or skip-phrase — emit without translation
-        logger.debug("Skip (own lang / skip-phrase): %r", cleaned_text[:_LOG_PREVIEW])
+        logger.debug("Skip (own lang / skip-phrase)")
         yield TranslatedMessage(original=msg, translation=None)
         return
 
     # UNKNOWN = lingua couldn't determine, let DeepL auto-detect
     if detected == ChatLanguageDetector.UNKNOWN:
-        logger.debug("Translating (auto-detect)→%s: %r", target_lang, cleaned_text[:_LOG_PREVIEW])
+        logger.debug("Translating (auto-detect)→%s", target_lang)
     else:
         source_lang = _language_code(detected)
         if not source_lang:
             # Lingua detected a language not in DeepL map — let DeepL
             # auto-detect instead of skipping.
             logger.debug(
-                "Translating (auto-detect, lingua=%s)→%s: %r",
+                "Translating (auto-detect, lingua=%s)→%s",
                 detected,
                 target_lang,
-                cleaned_text[:_LOG_PREVIEW],
             )
         else:
-            logger.debug("Translating %s→%s: %r", source_lang, target_lang, cleaned_text[:_LOG_PREVIEW])
+            logger.debug("Translating %s→%s", source_lang, target_lang)
 
     # Check phrasebook (instant, no API call)
     phrasebook_hit = phrasebook_lookup(cleaned_text, source_lang, target_lang)
@@ -196,37 +192,31 @@ def run_translation(
     # Expand gaming slang to plain English so DeepL can understand
     expanded = expand_slang(text_to_translate)
     if expanded != text_to_translate:
-        logger.debug("Slang expanded: %r → %r", text_to_translate[:_LOG_PREVIEW], expanded[:_LOG_PREVIEW])
+        logger.debug("Slang expanded")
         text_to_translate = expanded
 
     # Expand WoW-specific terms (context-gated: 2+ gaming terms required)
     wow_expanded = expand_wow_terms(text_to_translate)
     if wow_expanded != text_to_translate:
-        logger.debug("WoW terms expanded: %r → %r", text_to_translate[:_LOG_PREVIEW], wow_expanded[:_LOG_PREVIEW])
+        logger.debug("WoW terms expanded")
         text_to_translate = wow_expanded
 
     # Translate via API when the caller resumes the stream.
     src_display = source_lang or "auto"
     # Provider name, not "DeepL": the chain has four backends now.
-    logger.debug("Translating %s→%s: %r", src_display, target_lang, text_to_translate[:_LOG_PREVIEW])
+    logger.debug("Translating %s→%s", src_display, target_lang)
     result = translator.translate(
         text_to_translate,
         target_lang=target_lang,
         source_lang=source_lang or None,
         context=_DEEPL_CONTEXT,
     )
-    translated_preview = result.translated[:_LOG_PREVIEW] if result.translated else ""
-    logger.debug(
-        "Result from %s: success=%s, translated=%r",
-        result.backend,
-        result.success,
-        translated_preview,
-    )
+    logger.debug("Result from %s: success=%s", result.backend, result.success)
 
     # If DeepL auto-detected own language, skip (e.g. "zerg" detected as RU)
     own_deepl = _language_code(config.own_language)
     if result.success and not source_lang and result.source_lang == own_deepl:
-        logger.debug("Translator detected own lang (%s), skipping: %r", own_deepl, cleaned_text[:_LOG_PREVIEW])
+        logger.debug("Translator detected own lang (%s), skipping", own_deepl)
         return
 
     # Restore preserved tokens in translated text

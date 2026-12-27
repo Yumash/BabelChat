@@ -298,3 +298,13 @@ def test_the_slash_commands_answer_in_the_players_language(addon, argument):
     ]
 
     assert english == [], f"/babel {argument} answers in English: {english}"
+
+
+def test_log_off_survives_login(addon):
+    addon.lua.execute(
+        "BabelChatDB.companion.autoLog=true; logging=true; "
+        "LoggingChat=function(v) if v~=nil then logging=v end; return logging end"
+    )
+    run_slash(addon, "log off")
+    assert not addon.lua.globals().logging
+    assert not addon.addon_table.InitialiseSavedVariables().companion.autoLog

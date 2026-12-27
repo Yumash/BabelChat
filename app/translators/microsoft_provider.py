@@ -56,6 +56,8 @@ class MicrosoftBackend:
             params["from"] = _code(source_lang)
 
         for attempt in range(self._retry.attempts):
+            if self._retry.cancelled:
+                return failed(text, target_lang, source_lang, FAILURE.NO_BACKEND)
             try:
                 response = self._session.post(ENDPOINT, params=params, json=[{"text": text}], timeout=_TIMEOUT)
                 if response.status_code == 401:
@@ -77,11 +79,16 @@ class MicrosoftBackend:
                     backend="microsoft",
                 )
             except requests.RequestException as e:
-                logger.warning("Microsoft Translator error (attempt %d/%d): %s", attempt + 1, self._retry.attempts, e)
+                logger.warning(
+                    "Microsoft Translator error (attempt %d/%d): %s",
+                    attempt + 1,
+                    self._retry.attempts,
+                    type(e).__name__,
+                )
                 if attempt < self._retry.attempts - 1:
                     self._retry.backoff(attempt)
             except Exception as e:
-                logger.error("Microsoft Translator unexpected error: %s", e)
+                logger.error("Microsoft Translator unexpected error: %s", type(e).__name__)
                 return failed(text, target_lang, source_lang, f"unexpected: {e}", "microsoft")
         return failed(text, target_lang, source_lang, FAILURE.RETRIES, "microsoft")
 

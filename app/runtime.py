@@ -22,6 +22,14 @@ _LANG_CODE_TO_LINGUA: dict[str, Language] = {
     "ZH": Language.CHINESE,
     "JA": Language.JAPANESE,
     "KO": Language.KOREAN,
+    "SV": Language.SWEDISH,
+    "DA": Language.DANISH,
+    "FI": Language.FINNISH,
+    "CS": Language.CZECH,
+    "RO": Language.ROMANIAN,
+    "HU": Language.HUNGARIAN,
+    "BG": Language.BULGARIAN,
+    "EL": Language.GREEK,
 }
 
 

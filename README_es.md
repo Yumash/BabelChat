@@ -5,7 +5,7 @@
 **Rompe la barrera del idioma en World of Warcraft**  
 Traducción de chat en tiempo real — app acompañante + addon de WoW
 
-[English version](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/README.md) | [Русская версия](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/README_ru.md)
+[English version](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/README.md) | [Русская версия](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/README_ru.md)
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Yumash/BabelChat/blob/main/LICENSE) [![Python](https://img.shields.io/badge/Python-3.12+-yellow.svg)](https://python.org) [![Release](https://img.shields.io/github/v/release/Yumash/BabelChat?include_prereleases)](https://github.com/Yumash/BabelChat/releases) [![CurseForge](https://img.shields.io/curseforge/dt/1491616?logo=curseforge&logoColor=white&label=CurseForge&color=F16436)](https://www.curseforge.com/wow/addons/babelchat) [![Wago](https://img.shields.io/badge/Wago-Addons-C1272D?logo=wago&logoColor=white)](https://addons.wago.io/addons/96d2BEGO)
 
@@ -15,11 +15,11 @@ Traducción de chat en tiempo real — app acompañante + addon de WoW
 
 *El overlay se abre, se pliega, se arrastra, el inglés se vuelve ruso — y abajo el addon glosa la misma línea en el chat. [Calidad original](https://github.com/Yumash/BabelChat/raw/main/assets/demo.mp4).*
 
-## Inicio rápido · 3.5.0-alpha.5
+## Inicio rápido · 3.5.0-alpha.6
 
 > **Versión experimental sin probar en el juego.** La aplicación lee la zona de chat mediante OCR. El addon opcional ofrece un glosario dentro de WoW.
 
-1. Descarga [la versión alfa](https://github.com/Yumash/BabelChat/releases/tag/v3.5.0-alpha.5). Windows ofrece `BabelChat-Setup.exe` y `BabelChat.zip`. Linux ofrece AppImage, DEB y RPM.
+1. Descarga [la versión alfa](https://github.com/Yumash/BabelChat/releases/tag/v3.5.0-alpha.6). Windows ofrece `BabelChat-Setup.exe` y `BabelChat.zip`. Linux ofrece AppImage, DEB y RPM.
 2. Abre WoW en una ventana y crea una pestaña de chat sin información privada. Evita avisos y otras ventanas en la zona elegida.
 3. Elige el idioma de la interfaz, marca el área de chat, selecciona el alfabeto y comprueba las líneas reconocidas.
 4. El modo local traduce frases conocidas. Para frases completas activa la traducción en línea y escoge MyMemory sin cuenta, GigaChat, DeepL o Microsoft. Los servicios alternativos requieren permiso.
@@ -34,7 +34,7 @@ La traducción en línea viene desactivada, incluso tras actualizar. Envía text
 ### Desde el código fuente (Windows)
 
 ```bash
-git clone --branch v3.5.0-alpha.5 https://github.com/Yumash/BabelChat.git
+git clone --branch v3.5.0-alpha.6 https://github.com/Yumash/BabelChat.git
 cd BabelChat
 pip install -r requirements.txt
 python -m app.main
@@ -42,10 +42,12 @@ python -m app.main
 
 ### Desde el código fuente (Linux)
 
+Instala GTK 4, PyGObject, Cairo y gtk4-layer-shell con su typelib de GObject. En Wayland también necesitas PipeWire, un portal para compartir pantalla y GStreamer con pipewiresrc. Al ejecutar desde el código fuente, pueden descargarse modelos de OCR aunque la traducción en línea esté desactivada.
+
 ```bash
-git clone --branch v3.5.0-alpha.5 https://github.com/Yumash/BabelChat.git
+git clone --branch v3.5.0-alpha.6 https://github.com/Yumash/BabelChat.git
 cd BabelChat
-python -m venv .venv
+python3 -m venv --system-site-packages .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python -m app.main_gtk
@@ -141,8 +143,8 @@ Proyecto creado por tres autores:
 
 ## Documentación
 
-- **[Guía de usuario](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/docs/user/README.md)** — inicio rápido, configuración, FAQ
-- **[Documentación técnica](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/docs/tech/README.md)** — arquitectura, OCR, pipeline, interioridades del addon
+- **[Guía de usuario](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/docs/user/README.md)** — inicio rápido, configuración, FAQ
+- **[Documentación técnica](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/docs/tech/README.md)** — arquitectura, OCR, pipeline, interioridades del addon
 
 ## Apoyar el desarrollo
 

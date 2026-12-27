@@ -146,13 +146,12 @@ def test_an_enabled_channel_message_is_not_quoted_at_info_even_when_translated(t
     assert "встретимся" not in caplog.text, "the translation is the message too"
 
 
-def test_the_message_is_still_available_at_debug(tmp_path, caplog):
-    """Silence at INFO must not mean the diagnostic is gone — otherwise the
-    next person to debug capture turns something worse back on."""
+def test_debug_diagnoses_channel_without_message_or_author(tmp_path, caplog):
     with caplog.at_level(logging.DEBUG):
         run_pipeline_on(f"1/1 00:00:00.000  [Guild] Friend-Realm: {SECRET}", tmp_path)
 
-    assert SECRET in caplog.text
+    assert "Parsed channel" in caplog.text
+    assert SECRET not in caplog.text and "Friend" not in caplog.text
 
 
 def test_a_whisper_is_not_quoted_in_the_application_log_above_debug(tmp_path, caplog):

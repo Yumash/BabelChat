@@ -108,6 +108,8 @@ class MyMemoryBackend:
             params["de"] = self._email
 
         for attempt in range(self._retry.attempts):
+            if self._retry.cancelled:
+                return failed(text, target_lang, source_lang, FAILURE.NO_BACKEND)
             try:
                 response = self._session.get(ENDPOINT, params=params, timeout=_TIMEOUT)
             except requests.RequestException as e:

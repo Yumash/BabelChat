@@ -125,10 +125,11 @@ local function AutoDetectLocale()
     -- that was the default. On a Spanish client that is a real choice and is
     -- left alone; anywhere else it is the old default, and it is the reason
     -- their gloss has been coming out in a language they do not read.
-    if db.dict.targetLocale == "esES" and clientLocale ~= "esES" and clientLocale ~= "esMX" then
+    if not db.dict.localeMigrated and db.dict.targetLocale == "esES" and clientLocale ~= "esES" and clientLocale ~= "esMX" then
         db.dict.targetLocale = nil
     end
 
+    db.dict.localeMigrated = true
     if db.dict.targetLocale then return end
     db.dict.targetLocale = clientLocale or "enUS"
 end

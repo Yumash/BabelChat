@@ -1,6 +1,6 @@
-# OCR replay for 3.5.0-alpha.5
+# OCR replay for 3.5.0-alpha.6
 
-For the alpha.5 source archive, replace `tools/replay_chat.py` with [the corrected runner](https://github.com/Yumash/BabelChat/releases/download/v3.5.0-alpha.5/replay_chat.py). The archived runner fails at shutdown. The desktop packages do not use this tool.
+The alpha.6 source archive includes the corrected runner. Only for the alpha.5 source archive, replace `tools/replay_chat.py` with [the corrected runner](https://github.com/Yumash/BabelChat/releases/download/v3.5.0-alpha.5/replay_chat.py). The archived runner fails at shutdown. The desktop packages do not use this tool.
 
 From the repository root, install the project requirements and provision models with `python tools/fetch_ocr_models.py`. Use `python tools/replay_chat.py` for two font sizes on both Latin and East Slavic profiles. On Linux supply `--font /path/to/font.ttf` with Cyrillic coverage. The model loader may download missing files. The harness replaces the translation client with a local recorder, ignores the first frame as history and prints counts instead of chat text.
 

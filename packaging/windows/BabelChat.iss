@@ -133,7 +133,7 @@ begin
     Exit;
   if CompareText(ExtractFileName(Root), '_retail_') = 0 then
   begin
-    if DirExists(Root + '\Interface\AddOns') or DirExists(Root + '\Interface') then
+    if DirExists(Root) then
       Result := Root + '\Interface\AddOns';
     Exit;
   end;
@@ -149,6 +149,12 @@ var
 begin
   Result := '';
   Root := StripTrailingSlash(InstallPath);
+  if CompareText(ExtractFileName(Root), '_forever_') = 0 then
+  begin
+    if DirExists(Root) then
+      Result := Root + '\Interface\AddOns';
+    Exit;
+  end;
   if Root = '' then
     Exit;
   if CompareText(ExtractFileName(Root), '_retail_') = 0 then
@@ -169,20 +175,10 @@ begin
   InstallPath := '';
   if WowRootPage <> nil then
     InstallPath := StripTrailingSlash(WowRootPage.Values[0]);
-  if InstallPath = '' then
-    InstallPath := DetectWowInstallPath;
 
   RetailAddOnsPath := ResolveRetailAddOns(InstallPath);
   ForeverAddOnsPath := ResolveForeverAddOns(InstallPath);
 
-  { Allow an explicit browse that already points at a client root. }
-  if (RetailAddOnsPath = '') and DirExists(InstallPath + '\Interface\AddOns') then
-  begin
-    if Pos('\_forever_', LowerCase(InstallPath)) > 0 then
-      ForeverAddOnsPath := InstallPath + '\Interface\AddOns'
-    else if Pos('\_retail_', LowerCase(InstallPath)) > 0 then
-      RetailAddOnsPath := InstallPath + '\Interface\AddOns';
-  end;
 end;
 
 function RetailAddOnsDir(Param: String): String;
@@ -214,7 +210,7 @@ begin
     'World of Warcraft folder',
     'Used to install the BabelChat addon into Retail and/or Forever.',
     'Pick the World of Warcraft install folder (the one that contains _retail_ and/or _forever_).' + #13#10 +
-      'Leave empty to skip addon copy when a client is not found.',
+      'Leave empty to skip addon installation.',
     False,
     ''
   );

@@ -104,6 +104,7 @@ def looks_like_a_refusal(source: str, reply: str) -> bool:
         return False
     return len(reply) > len(source) * _REFUSAL_LENGTH_RATIO + _REFUSAL_MIN_EXTRA
 
+
 _SYSTEM_PROMPT = (
     "You translate World of Warcraft chat messages into {target}. "
     "Reply with the translation only — no explanations, no quotes, no notes. "
@@ -237,6 +238,8 @@ class GigaChatBackend:
         Returns (ok, detail). The token itself is never part of the return
         value, so no caller can accidentally log it.
         """
+        if self._retry.cancelled:
+            return False, FAILURE.NO_BACKEND
         try:
             response = self._session.post(
                 OAUTH_URL,
@@ -301,6 +304,8 @@ class GigaChatBackend:
                 return failed(text, target_lang, source_lang, detail, "gigachat")
 
         for attempt in range(self._retry.attempts):
+            if self._retry.cancelled:
+                return failed(text, target_lang, source_lang, FAILURE.NO_BACKEND)
             outcome = self._request_translation(text, target_lang)
             if outcome.success:
                 return TranslationResult(

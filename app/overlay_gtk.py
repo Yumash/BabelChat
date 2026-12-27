@@ -938,16 +938,19 @@ class ChatOverlayGtk:
         if not text:
             return
         entry.set_text("")
+        self._reply_request = request = object()
+        self._last_reply_text = ""
+        self._copy_btn.set_sensitive(False)
         if self._reply_status is not None:
             if getattr(self, "_result_row", None) is not None:
                 self._result_row.set_visible(True)
             self._reply_status.set_markup(f'<span foreground="#cccc66">{tr("overlay.reply.translating")}</span>')
         # Translate off the GTK main thread so the UI doesn't freeze.
         threading.Thread(
-            target=self._translate_reply_worker, args=(text, self._translator, self._reply_lang), daemon=True
+            target=self._translate_reply_worker, args=(text, self._translator, self._reply_lang, request), daemon=True
         ).start()
 
-    def _translate_reply_worker(self, text: str, client, language) -> None:
+    def _translate_reply_worker(self, text: str, client, language, request) -> None:
         result_text = text
         ok = False
         if client is not None and client is self._translator:
@@ -956,9 +959,15 @@ class ChatOverlayGtk:
                 if res.success:
                     result_text = res.translated
                     ok = True
-            except Exception as exc:  # noqa: BLE001
-                result_text = f"error: {exc}"
-        GLib.idle_add(lambda: self._show_reply_result(result_text, ok) if client is self._translator else False)
+            except Exception:  # noqa: BLE001
+                result_text = tr("overlay.reply.error")
+        GLib.idle_add(
+            lambda: (
+                self._show_reply_result(result_text, ok)
+                if client is self._translator and self._reply_request is request
+                else False
+            )
+        )
 
     def _on_reply_lang_changed(self, dd: Gtk.DropDown, _param: object) -> None:
         idx = dd.get_selected()

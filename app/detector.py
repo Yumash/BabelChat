@@ -13,12 +13,38 @@ logger = logging.getLogger(__name__)
 # NOTE: abbreviations with translations (gg, ty, brb, afk, etc.) are handled
 # by the phrasebook module — they are NOT listed here so they can reach the
 # phrasebook lookup in the pipeline.
-_SKIP_PHRASES = frozenset({
-    "kk", "ok", "lol", "lmao", "rip", "ez",
-    "pst", "+", "++", "+++",
-    "1", "2", "3", "123", "pull", "cc", "aoe", "dps", "heal", "tank",
-    "res", "rez", "buff", "nerf", "proc", "crit", "dodge", "miss",
-})
+_SKIP_PHRASES = frozenset(
+    {
+        "kk",
+        "ok",
+        "lol",
+        "lmao",
+        "rip",
+        "ez",
+        "pst",
+        "+",
+        "++",
+        "+++",
+        "1",
+        "2",
+        "3",
+        "123",
+        "pull",
+        "cc",
+        "aoe",
+        "dps",
+        "heal",
+        "tank",
+        "res",
+        "rez",
+        "buff",
+        "nerf",
+        "proc",
+        "crit",
+        "dodge",
+        "miss",
+    }
+)
 
 MIN_TEXT_LENGTH = 3
 
@@ -63,7 +89,11 @@ SUPPORTED_LANGUAGES = (
     Language.CHINESE,
     Language.JAPANESE,
     Language.KOREAN,
-    # Not translation targets — these three are here because lingua reaches for
+    Language.DANISH,
+    Language.FINNISH,
+    Language.HUNGARIAN,
+    Language.GREEK,
+    # These three are also here because lingua reaches for
     # them on short Russian text, and the detector has to recognise the mistake
     # to correct it. See _CYRILLIC_SIBLING_LANGUAGES.
     Language.BELARUSIAN,
@@ -76,9 +106,7 @@ SUPPORTED_LANGUAGES = (
     Language.ROMANIAN,
 )
 
-_CYRILLIC_SIBLING_LANGUAGES = frozenset(
-    {Language.BULGARIAN, Language.UKRAINIAN, Language.BELARUSIAN}
-)
+_CYRILLIC_SIBLING_LANGUAGES = frozenset({Language.BULGARIAN, Language.UKRAINIAN, Language.BELARUSIAN})
 
 
 def _cyrillic_ratio(text: str) -> float:
@@ -103,15 +131,11 @@ class ChatLanguageDetector:
     def __init__(self, own_language: Language = Language.ENGLISH) -> None:
         self._own_language = own_language
         self._detector = (
-            LanguageDetectorBuilder.from_languages(*SUPPORTED_LANGUAGES)
-            .with_minimum_relative_distance(0.25)
-            .build()
+            LanguageDetectorBuilder.from_languages(*SUPPORTED_LANGUAGES).with_minimum_relative_distance(0.25).build()
         )
         # Lenient detector for short text — lower confidence threshold
         self._detector_lenient = (
-            LanguageDetectorBuilder.from_languages(*SUPPORTED_LANGUAGES)
-            .with_minimum_relative_distance(0.1)
-            .build()
+            LanguageDetectorBuilder.from_languages(*SUPPORTED_LANGUAGES).with_minimum_relative_distance(0.1).build()
         )
 
     @property
@@ -152,13 +176,13 @@ class ChatLanguageDetector:
             if ratio >= _CYRILLIC_THRESHOLD:
                 detected = Language.RUSSIAN
                 logger.debug(
-                    "Cyrillic fallback: %.0f%% → RUSSIAN for %r",
-                    ratio * 100, text[:40],
+                    "Cyrillic fallback: %.0f%% → RUSSIAN",
+                    ratio * 100,
                 )
 
         if detected is None:
             # Lingua couldn't determine — let DeepL try
-            logger.debug("Undetectable, will try DeepL: %r", text[:40])
+            logger.debug("Undetectable, will try DeepL")
             return self.UNKNOWN
 
         if detected == self._own_language:
@@ -171,8 +195,8 @@ class ChatLanguageDetector:
             and _cyrillic_ratio(text) >= _CYRILLIC_THRESHOLD
         ):
             logger.debug(
-                "Cyrillic sibling %s -> treating as RU: %r",
-                detected, text[:40],
+                "Cyrillic sibling %s -> treating as RU",
+                detected,
             )
             return None
 

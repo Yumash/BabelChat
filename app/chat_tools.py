@@ -1,7 +1,6 @@
 """Session-level actions shared between the Qt and GTK views."""
 
 import json
-from copy import deepcopy
 from dataclasses import replace
 
 from app.detector import ChatLanguageDetector
@@ -9,7 +8,6 @@ from app.i18n import tr
 from app.party import command, replies, term_notes, validate_terms
 from app.runtime import _LANG_CODE_TO_LINGUA
 from app.translation_stage import _language_code
-from app.translator import TranslatorService
 
 OPTIONS = ("online", "share_whispers", "fallback")
 
@@ -75,10 +73,13 @@ class ChatTools:
     def providers(self, row):
         if self.config.online is not True or (row.original.is_whisper and self.config.share_whispers is not True):
             return ()
-        if self.pipeline._config.providers != self.config.providers:
+        current = self.pipeline._config
+        if current.online is not True or (row.original.is_whisper and current.share_whispers is not True):
+            return ()
+        if current.providers != self.config.providers:
             return ()
         # Explicit one-off choice, never the automatic fallback chain.
-        return TranslatorService.from_config(replace(self.config, fallback=True)).active_ids
+        return self.pipeline._translator.configured_ids
 
     def apply_terms(self, terms):
         updated = validate_terms(terms)
@@ -88,21 +89,23 @@ class ChatTools:
 
     def retry(self, row, provider):
         current = self.pipeline._config
+        client = self.pipeline._translator
         if not current.online or provider not in self.providers(row):
             return tr("chat.failed")
-        settings = deepcopy(self.config)
-        settings.translator_priority = provider
-        settings.fallback = False
+        settings = self.config
         source = row.source_lang
         if not source:
             own = _LANG_CODE_TO_LINGUA.get(settings.own_language)
             detected = ChatLanguageDetector(own_language=own).detect(row.original.text)
             if detected and detected != ChatLanguageDetector.UNKNOWN:
                 source = _language_code(detected)
-        client = TranslatorService.from_config(settings)
-        if current is not self.pipeline._config or self.config.online is not True:
+        if (
+            current is not self.pipeline._config
+            or client is not self.pipeline._translator
+            or provider not in self.providers(row)
+        ):
             return tr("chat.failed")
-        result = client.translate(row.original.text, settings.target_language, source or None)
+        result = client.translate(row.original.text, settings.target_language, source or None, provider=provider)
         return result.translated if result.success and current is self.pipeline._config else tr("chat.failed")
 
 

@@ -660,3 +660,9 @@ def test_the_about_section_credits_both_the_authors_and_the_glossary(locale):
     assert "AhegaoZKun" in authors, authors
     assert "Pirson" in credit, credit
     assert "MIT" in credit, credit
+
+
+def test_explicit_spanish_after_locale_migration_survives_login():
+    h = locale_harness("ruRU")
+    h.lua.globals().BabelChatDB.dict.targetLocale = "esES"
+    assert h.addon_table.InitialiseSavedVariables().dict.targetLocale == "esES"

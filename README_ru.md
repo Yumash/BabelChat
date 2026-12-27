@@ -5,7 +5,7 @@
 **Ломаем языковой барьер в World of Warcraft**  
 Переводчик чата в реальном времени — приложение-компаньон + аддон WoW
 
-[English version](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/README.md) | [Versión en español](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/README_es.md)
+[English version](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/README.md) | [Versión en español](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/README_es.md)
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Yumash/BabelChat/blob/main/LICENSE) [![Python](https://img.shields.io/badge/Python-3.12+-yellow.svg)](https://python.org) [![Release](https://img.shields.io/github/v/release/Yumash/BabelChat?include_prereleases)](https://github.com/Yumash/BabelChat/releases) [![CurseForge](https://img.shields.io/curseforge/dt/1491616?logo=curseforge&logoColor=white&label=CurseForge&color=F16436)](https://www.curseforge.com/wow/addons/babelchat) [![Wago](https://img.shields.io/badge/Wago-Addons-C1272D?logo=wago&logoColor=white)](https://addons.wago.io/addons/96d2BEGO)
 
@@ -15,11 +15,11 @@
 
 *Оверлей открывается, сворачивается, таскается по экрану, английская строка становится русской — а внизу аддон подписывает ту же строку прямо в чате. [Исходное качество](https://github.com/Yumash/BabelChat/raw/main/assets/demo.mp4).*
 
-## Быстрый старт · 3.5.0-alpha.5
+## Быстрый старт · 3.5.0-alpha.6
 
 > **Экспериментальная сборка. В игре не проверена.** Для первого запуска выберите вкладку без личной информации. Компаньон читает пиксели экрана. Отдельный аддон нужен только для внутриигрового словаря.
 
-1. Скачайте [альфа-релиз](https://github.com/Yumash/BabelChat/releases/tag/v3.5.0-alpha.5). В Windows запустите `BabelChat-Setup.exe` или распакуйте `BabelChat.zip`. Для Linux доступны AppImage, DEB и RPM.
+1. Скачайте [альфа-релиз](https://github.com/Yumash/BabelChat/releases/tag/v3.5.0-alpha.6). В Windows запустите `BabelChat-Setup.exe` или распакуйте `BabelChat.zip`. Для Linux доступны AppImage, DEB и RPM.
 2. Откройте WoW в окне или без рамки. Создайте вкладку для нужных каналов. Спрячьте личку, уберите из этой области уведомления и оверлей.
 3. В мастере BabelChat выберите язык интерфейса и выделите строки чата. Укажите письменность сообщений. Для кириллицы выберите восточнославянскую модель. Нажмите «Проверить» и сверьте распознанные строки. На Wayland разрешите показ экрана в системном диалоге.
 4. Локально работают известные фразы и команды. Для полных предложений включите онлайн-перевод и выберите MyMemory без ключа либо настройте GigaChat, DeepL или Microsoft. Резервные сервисы включаются отдельно.
@@ -33,12 +33,12 @@
 
 В Windows захват приостанавливается, когда активное окно не распознано как WoW. Проверка перекрытия в девяти точках не замечает все уведомления. В Linux автоматической проверки фокуса нет. Распознанная личка исключена из перевода до отдельного разрешения, но OCR может ошибиться. Не оставляйте конфиденциальный текст в области захвата. Продолжения сообщений без заголовка могут пропускаться. Автоматического перехода на файл чата нет.
 
-При онлайн-переводе текст получает сторонний сервис. Кэш может хранить оригиналы и переводы семь дней. Очистка истории сеанса сохраняет сообщения в оверлее и кэш. Для кэша есть отдельная кнопка. Отладочная запись чата сохраняет полные реплики на диск. Не публикуйте ключи, конфиги, резервные копии или журналы с перепиской.
+При онлайн-переводе текст получает сторонний сервис. Кэш может хранить оригиналы и переводы семь дней. Очистка истории сеанса сохраняет сообщения в оверлее и кэш. Для кэша есть отдельная кнопка. В alpha.6 диагностика OCR по желанию записывает канал и длину сообщения в `babelchat_raw.log`. В старых журналах могут быть полные реплики. Не публикуйте ключи, конфиги, резервные копии или журналы с перепиской.
 
 ### Из исходников (Windows)
 
 ```bash
-git clone --branch v3.5.0-alpha.5 https://github.com/Yumash/BabelChat.git
+git clone --branch v3.5.0-alpha.6 https://github.com/Yumash/BabelChat.git
 cd BabelChat
 pip install -r requirements.txt
 python -m app.main
@@ -46,10 +46,12 @@ python -m app.main
 
 ### Из исходников (Linux)
 
+Установите GTK 4, PyGObject, Cairo и gtk4-layer-shell с typelib для GObject. Для захвата в Wayland нужны PipeWire, портал демонстрации экрана и GStreamer с pipewiresrc. При запуске из исходников программа может скачать недостающие модели OCR даже при выключенном онлайн-переводе.
+
 ```bash
-git clone --branch v3.5.0-alpha.5 https://github.com/Yumash/BabelChat.git
+git clone --branch v3.5.0-alpha.6 https://github.com/Yumash/BabelChat.git
 cd BabelChat
-python -m venv .venv
+python3 -m venv --system-site-packages .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python -m app.main_gtk
@@ -143,8 +145,8 @@ pyinstaller build-linux.spec    # Linux бинарник
 
 ## Документация
 
-- **[Руководство пользователя](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/docs/user/README.md)** — быстрый старт, настройка, FAQ
-- **[Техническая документация](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.5/docs/tech/README.md)** — архитектура, OCR, pipeline, аддон
+- **[Руководство пользователя](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/docs/user/README_ru.md)** — быстрый старт, настройка, FAQ
+- **[Техническая документация](https://github.com/Yumash/BabelChat/blob/v3.5.0-alpha.6/docs/tech/README.md)** — архитектура, OCR, pipeline, аддон
 
 
 ## Поддержать разработку

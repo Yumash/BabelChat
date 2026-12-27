@@ -427,7 +427,9 @@ class SettingsWindowGtk:
         return script_for_language(self._dd_value(self._own)) if chosen == "auto" else chosen
 
     def _on_save(self, _btn: Gtk.Button) -> None:
-        c = self._config
+        from copy import deepcopy
+
+        c = deepcopy(self._config)
         c.capture_source = self._source
         c.ocr_region = self._region.to_dict() if self._region else {}
         c.ocr_portal_token = self._portal_token
@@ -440,10 +442,6 @@ class SettingsWindowGtk:
         c.target_language = self._dd_value(self._target)
         language_changed = self._dd_value(self._ui) != tr.get_language()
         c.ui_language = self._dd_value(self._ui)
-        # Applied immediately, the way the Qt dialog does it: a language you
-        # picked and saved that does not take hold reads as the setting being
-        # broken.
-        tr.set_language(c.ui_language)
         c.translator_priority = self._dd_value(self._priority)
         providers: dict[str, dict[str, str]] = {}
         for spec in all_providers():
@@ -473,14 +471,16 @@ class SettingsWindowGtk:
 
         try:
             c.save()
-            self._status.set_markup(f'<span foreground="#33aa33">{tr("settings.saved")}</span>')
         except Exception as exc:  # noqa: BLE001
             message = GLib.markup_escape_text(tr("settings.save_failed", detail=exc))
             self._status.set_markup(f'<span foreground="#cc3333">{message}</span>')
             return
 
+        vars(self._config).update(vars(c))
+        tr.set_language(c.ui_language)
+        self._status.set_markup(f'<span foreground="#33aa33">{tr("settings.saved")}</span>')
         if self._on_saved is not None:
-            self._on_saved(c)
+            self._on_saved(self._config)
 
         # Every label in here was built in the old language and a GTK widget
         # keeps the string it was built with, so a language change has to close

@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import sys
 from collections.abc import Callable
+from copy import deepcopy
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
@@ -21,6 +22,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSlider,
     QSpinBox,
@@ -429,35 +431,42 @@ class SettingsDialog(QDialog):
             self._addon_status.setStyleSheet("color: #FF4040; font-weight: bold;")
 
     def _save_and_accept(self) -> None:
+        c = deepcopy(self._config)
         # apply_to writes both the credentials and the preferred provider.
-        self._provider_group.apply_to(self._config)
-        self._config.wow_path = self._wow_path_input.text().strip()
-        self._config.capture_source = self._capture.source
+        self._provider_group.apply_to(c)
+        c.wow_path = self._wow_path_input.text().strip()
+        c.capture_source = self._capture.source
         region = self._capture.region
-        self._config.ocr_region = region.to_dict() if region else {}
-        self._config.ocr_portal_token = self._capture.portal_token
-        self._config.ocr_interval = self._capture.interval
-        self._privacy.apply(self._config)
-        self._config.ocr_script = self._capture.script
-        self._config.ui_language = self._ui_lang.currentData()
-        self._config.own_language = self._own_lang.currentData()
-        self._config.target_language = self._target_lang.currentData()
+        c.ocr_region = region.to_dict() if region else {}
+        c.ocr_portal_token = self._capture.portal_token
+        c.ocr_interval = self._capture.interval
+        self._privacy.apply(c)
+        c.ocr_script = self._capture.script
+        c.ui_language = self._ui_lang.currentData()
+        c.own_language = self._own_lang.currentData()
+        c.target_language = self._target_lang.currentData()
         for attribute, box in self._channel_boxes.items():
-            setattr(self._config, attribute, box.isChecked())
-        self._config.overlay_opacity = self._opacity_slider.value()
-        self._config.overlay_font_size = self._font_size.value()
-        self._config.translation_enabled_default = self._translate_default.isChecked()
-        self._config.skip_own_messages = self._skip_own_messages.isChecked()
-        self._config.show_debug_console = self._show_console.isChecked()
-        self._config.debug_capture_trace = self._capture_trace.isChecked()
-        debug_log.configure(self._config.debug_capture_trace)
-        self._config.hotkey_toggle_translate = self._hk_toggle.text()
-        self._config.hotkey_clipboard_translate = self._hk_clipboard.text()
+            setattr(c, attribute, box.isChecked())
+        c.overlay_opacity = self._opacity_slider.value()
+        c.overlay_font_size = self._font_size.value()
+        c.translation_enabled_default = self._translate_default.isChecked()
+        c.skip_own_messages = self._skip_own_messages.isChecked()
+        c.show_debug_console = self._show_console.isChecked()
+        c.debug_capture_trace = self._capture_trace.isChecked()
+        c.hotkey_toggle_translate = self._hk_toggle.text()
+        c.hotkey_clipboard_translate = self._hk_clipboard.text()
+        try:
+            c.save()
+        except OSError as exc:
+            QMessageBox.warning(self, tr("settings.title"), tr("settings.save_failed", detail=exc))
+            return
+        vars(self._config).update(vars(c))
+        if c.debug_capture_trace != debug_log.is_enabled():
+            debug_log.configure(c.debug_capture_trace)
         # Apply UI language change
         new_lang = self._ui_lang.currentData()
         if new_lang != tr.get_language():
             tr.set_language(new_lang)
-        self._config.save()
         self.accept()
 
     def _restore_position(self) -> None:
